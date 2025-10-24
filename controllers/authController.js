@@ -61,7 +61,7 @@ const register = async (req, res) => {
       message: 'Registration successful', // Changed message for clarity
       data: {
         token,
-        user: userResponse 
+        user: userResponse
       }
     });
   } catch (error) {
@@ -92,7 +92,6 @@ const login = async (req, res) => {
 
     // Find user and include password for comparison
     const user = await User.findOne({ email }).select('+password');
-    
     if (!user) {
       return res.json({
         accessToken: null,
@@ -102,31 +101,37 @@ const login = async (req, res) => {
 
     // Check password
     const isPasswordValid = await user.comparePassword(password);
-    
-    if (!isPasswordValid) {
-      return res.json({
-        accessToken: null,
-        message: 'Login Failed'
+
+    if (!user || !isPasswordValid) {
+      return res.status(401).json({ // <--- Returns 401 Unauthorized status
+        success: false,
+        message: 'Invalid credentials'
       });
     }
 
-    // Generate JWT token with 1 day expiry, register have 7d // Utsav TODO 2 : Why only 1 day? Repeatitive logins are annoying
-    const accessToken = jwt.sign({ id: user.email }, process.env.JWT_SECRET, {
-      expiresIn: '1d'
+
+    // Generate JWT by reusing the exsting helper fn
+    const token = generateToken(user._id);
+
+    // Prepare user response
+    const userResponse = {
+      id: user._id,
+      fullName: user.fullName,
+      email: user.email,
+      role: user.role,
+      isEmailVerified: user.isEmailVerified,
+      createdAt: user.createdAt
+    };
+
+    res.status(200).json({ // Use 200 for successful login
+      success: true,
+      message: 'login successful',
+      data: {
+        token: token, // <--- Consistent name: 'token'
+        user: userResponse
+      }
     });
 
-    res.json({
-      user: {
-        id: user._id,
-        fullName: user.fullName,
-        email: user.email,
-        role: user.role,
-        isEmailVerified: user.isEmailVerified,
-        createdAt: user.createdAt
-      },
-      accessToken,
-      message: 'login successful'
-    });
   } catch (error) {
     console.error('Login error:', error);
     res.status(500).json({
@@ -142,7 +147,7 @@ const login = async (req, res) => {
 const getMe = async (req, res) => {
   try {
     const user = await User.findById(req.user.id);
-    
+
     res.json({
       success: true,
       data: {
@@ -176,9 +181,9 @@ const getMe = async (req, res) => {
 const updateProfile = async (req, res) => {
   try {
     const { fullName, phone, address, preferences, spiritualProfile } = req.body;
-    
+
     const user = await User.findById(req.user.id);
-    
+
     if (!user) {
       return res.status(404).json({
         success: false,
