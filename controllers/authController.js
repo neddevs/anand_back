@@ -14,7 +14,6 @@ const generateToken = (id) => {
 // @access  Public
 const register = async (req, res) => {
   try {
-    //console.log(req);
     // Check for validation errors
     const errors = validationResult(req);
     console.log(errors);
@@ -45,9 +44,25 @@ const register = async (req, res) => {
       password
     });
 
-    res.status(200).json({
+    // 1. Generate JWT Token using the new user's ID
+    const token = generateToken(user._id);
+
+    const userResponse = {
+      id: user._id,
+      fullName: user.fullName,
+      email: user.email,
+      role: user.role,
+      isEmailVerified: user.isEmailVerified,
+      createdAt: user.createdAt
+    };
+
+    res.status(201).json({                // Changed status to 201 Created for registration
       success: true,
-      message: 'Successful'
+      message: 'Registration successful', // Changed message for clarity
+      data: {
+        token,
+        user: userResponse 
+      }
     });
   } catch (error) {
     console.error('Registration error:', error);
@@ -95,7 +110,7 @@ const login = async (req, res) => {
       });
     }
 
-    // Generate JWT token with 1 day expiry
+    // Generate JWT token with 1 day expiry, register have 7d // Utsav TODO 2 : Why only 1 day? Repeatitive logins are annoying
     const accessToken = jwt.sign({ id: user.email }, process.env.JWT_SECRET, {
       expiresIn: '1d'
     });
