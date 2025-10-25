@@ -1,6 +1,11 @@
 const mongoose = require('mongoose');
 
 const poojaBookingSchema = new mongoose.Schema({
+  user: {
+    type: mongoose.Schema.ObjectId,
+    ref: 'User',
+    required: true
+  },
   bookingId: {
     type: String,
     unique: true,
@@ -111,7 +116,7 @@ poojaBookingSchema.index({ status: 1 });
 poojaBookingSchema.index({ createdAt: -1 });
 
 // Virtual for formatted date
-poojaBookingSchema.virtual('formattedDate').get(function() {
+poojaBookingSchema.virtual('formattedDate').get(function () {
   return this.poojaDate.toLocaleDateString('en-IN', {
     weekday: 'long',
     year: 'numeric',
@@ -121,7 +126,7 @@ poojaBookingSchema.virtual('formattedDate').get(function() {
 });
 
 // Virtual for formatted time
-poojaBookingSchema.virtual('formattedTime').get(function() {
+poojaBookingSchema.virtual('formattedTime').get(function () {
   const [hours, minutes] = this.poojaTime.split(':');
   const date = new Date();
   date.setHours(parseInt(hours), parseInt(minutes));
@@ -133,7 +138,7 @@ poojaBookingSchema.virtual('formattedTime').get(function() {
 });
 
 // Virtual for temple name
-poojaBookingSchema.virtual('templeName').get(function() {
+poojaBookingSchema.virtual('templeName').get(function () {
   const templeNames = {
     'tirupati': 'Tirupati Balaji Temple, Andhra Pradesh',
     'varanasi': 'Kashi Vishwanath Temple, Varanasi',
@@ -160,7 +165,7 @@ poojaBookingSchema.virtual('templeName').get(function() {
 });
 
 // Virtual for pooja type name
-poojaBookingSchema.virtual('poojaTypeName').get(function() {
+poojaBookingSchema.virtual('poojaTypeName').get(function () {
   const poojaTypes = {
     'daily': 'Daily Pooja - ₹299',
     'special': 'Special Occasion Pooja - ₹599',
@@ -173,7 +178,7 @@ poojaBookingSchema.virtual('poojaTypeName').get(function() {
 });
 
 // Pre-save middleware to generate booking ID if not provided
-poojaBookingSchema.pre('save', function(next) {
+poojaBookingSchema.pre('save', function (next) {
   if (!this.bookingId) {
     this.bookingId = `PB${Date.now()}${Math.random().toString(36).substr(2, 5).toUpperCase()}`;
   }
@@ -181,7 +186,7 @@ poojaBookingSchema.pre('save', function(next) {
 });
 
 // Pre-save middleware to set amount based on pooja type
-poojaBookingSchema.pre('save', function(next) {
+poojaBookingSchema.pre('save', function (next) {
   if (!this.amount) {
     const amounts = {
       'daily': 299,
@@ -197,25 +202,25 @@ poojaBookingSchema.pre('save', function(next) {
 });
 
 // Method to check if booking is upcoming
-poojaBookingSchema.methods.isUpcoming = function() {
+poojaBookingSchema.methods.isUpcoming = function () {
   const now = new Date();
   const bookingDateTime = new Date(this.poojaDate);
   const [hours, minutes] = this.poojaTime.split(':');
   bookingDateTime.setHours(parseInt(hours), parseInt(minutes), 0, 0);
-  
+
   return bookingDateTime > now && this.status === 'confirmed';
 };
 
 // Method to check if booking is today
-poojaBookingSchema.methods.isToday = function() {
+poojaBookingSchema.methods.isToday = function () {
   const today = new Date();
   const bookingDate = new Date(this.poojaDate);
-  
+
   return today.toDateString() === bookingDate.toDateString();
 };
 
 // Static method to get bookings by date range
-poojaBookingSchema.statics.getBookingsByDateRange = function(startDate, endDate) {
+poojaBookingSchema.statics.getBookingsByDateRange = function (startDate, endDate) {
   return this.find({
     poojaDate: {
       $gte: startDate,
@@ -225,7 +230,7 @@ poojaBookingSchema.statics.getBookingsByDateRange = function(startDate, endDate)
 };
 
 // Static method to get upcoming bookings
-poojaBookingSchema.statics.getUpcomingBookings = function() {
+poojaBookingSchema.statics.getUpcomingBookings = function () {
   const now = new Date();
   return this.find({
     poojaDate: { $gte: now },
