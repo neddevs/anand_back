@@ -5,7 +5,8 @@ const {
   login,
   getMe,
   updateProfile,
-  logout
+  logout,
+  googleLogin
 } = require('../controllers/authController');
 const { protect } = require('../middleware/auth');
 
@@ -119,6 +120,8 @@ router.put('/profile', protect, [
 // @desc    Logout user
 // @access  Private
 router.post('/logout', protect, logout);
+
+router.post('/google', googleLogin);
 
 module.exports = router;
 

@@ -1,6 +1,9 @@
 const jwt = require('jsonwebtoken');
 const { validationResult } = require('express-validator');
 const User = require('../models/User');
+const { OAuth2Client } = require('google-auth-library');
+
+const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 // Generate JWT Token
 const generateToken = (id) => {
@@ -14,9 +17,7 @@ const generateToken = (id) => {
 // @access  Public
 const register = async (req, res) => {
   try {
-    // Check for validation errors
     const errors = validationResult(req);
-    console.log(errors);
     if (!errors.isEmpty()) {
       return res.status(400).json({
         success: false,
@@ -27,7 +28,6 @@ const register = async (req, res) => {
 
     const { fullName, email, role, password } = req.body;
 
-    // Check if user already exists
     const existingUser = await User.findOne({ email });
     if (existingUser) {
       return res.status(400).json({
@@ -36,7 +36,6 @@ const register = async (req, res) => {
       });
     }
 
-    // Create user
     const user = await User.create({
       fullName,
       email,
@@ -44,7 +43,6 @@ const register = async (req, res) => {
       password
     });
 
-    // 1. Generate JWT Token using the new user's ID
     const token = generateToken(user._id);
 
     const userResponse = {
@@ -56,9 +54,9 @@ const register = async (req, res) => {
       createdAt: user.createdAt
     };
 
-    res.status(201).json({                // Changed status to 201 Created for registration
+    res.status(201).json({
       success: true,
-      message: 'Registration successful', // Changed message for clarity
+      message: 'Registration successful',
       data: {
         token,
         user: userResponse
@@ -78,7 +76,6 @@ const register = async (req, res) => {
 // @access  Public
 const login = async (req, res) => {
   try {
-    // Check for validation errors
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
       return res.status(400).json({
@@ -90,30 +87,33 @@ const login = async (req, res) => {
 
     const { email, password } = req.body;
 
-    // Find user and include password for comparison
     const user = await User.findOne({ email }).select('+password');
     if (!user) {
-      return res.json({
-        accessToken: null,
-        message: 'Email Address does not exist'
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid credentials'
+      });
+    }
+    
+    // If user has a googleId but no password, they must use Google to sign in
+    if (user.googleId && !user.password) {
+      return res.status(400).json({
+        success: false,
+        message: 'This account was created using Google Sign-In. Please use Google to log in.'
       });
     }
 
-    // Check password
     const isPasswordValid = await user.comparePassword(password);
 
-    if (!user || !isPasswordValid) {
-      return res.status(401).json({ // <--- Returns 401 Unauthorized status
+    if (!isPasswordValid) {
+      return res.status(401).json({
         success: false,
         message: 'Invalid credentials'
       });
     }
 
-
-    // Generate JWT by reusing the exsting helper fn
     const token = generateToken(user._id);
 
-    // Prepare user response
     const userResponse = {
       id: user._id,
       fullName: user.fullName,
@@ -123,11 +123,11 @@ const login = async (req, res) => {
       createdAt: user.createdAt
     };
 
-    res.status(200).json({ // Use 200 for successful login
+    res.status(200).json({
       success: true,
       message: 'login successful',
       data: {
-        token: token, // <--- Consistent name: 'token'
+        token: token,
         user: userResponse
       }
     });
@@ -161,7 +161,8 @@ const getMe = async (req, res) => {
           preferences: user.preferences,
           spiritualProfile: user.spiritualProfile,
           lastLogin: user.lastLogin,
-          createdAt: user.createdAt
+          createdAt: user.createdAt,
+          avatar: user.avatar // Include avatar
         }
       }
     });
@@ -181,17 +182,12 @@ const getMe = async (req, res) => {
 const updateProfile = async (req, res) => {
   try {
     const { fullName, phone, address, preferences, spiritualProfile } = req.body;
-
     const user = await User.findById(req.user.id);
 
     if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: 'User not found'
-      });
+      return res.status(404).json({ success: false, message: 'User not found' });
     }
 
-    // Update fields
     if (fullName) user.fullName = fullName;
     if (phone) user.phone = phone;
     if (address) user.address = { ...user.address, ...address };
@@ -203,21 +199,7 @@ const updateProfile = async (req, res) => {
     res.json({
       success: true,
       message: 'Profile updated successfully',
-      data: {
-        user: {
-          id: user._id,
-          fullName: user.fullName,
-          email: user.email,
-          phone: user.phone,
-          address: user.address,
-          preferences: user.preferences,
-          spiritualProfile: user.spiritualProfile,
-          role: user.role,
-          isEmailVerified: user.isEmailVerified,
-          lastLogin: user.lastLogin,
-          createdAt: user.createdAt
-        }
-      }
+      data: { user } // Return the full user object after update
     });
   } catch (error) {
     console.error('Update profile error:', error);
@@ -233,18 +215,68 @@ const updateProfile = async (req, res) => {
 // @route   POST /api/auth/logout
 // @access  Private
 const logout = async (req, res) => {
+  res.json({
+    success: true,
+    message: 'Logged out successfully'
+  });
+};
+
+// Google OAuth
+const googleLogin = async (req, res) => {
+  const { credential } = req.body;
+
   try {
-    // In a more sophisticated setup, you might want to blacklist the token
-    // For now, we'll just return a success message
-    res.json({
+    const ticket = await client.verifyIdToken({
+      idToken: credential,
+      audience: process.env.GOOGLE_CLIENT_ID,
+    });
+    const { name, email, picture, sub: googleId } = ticket.getPayload();
+
+    let user = await User.findOne({ email });
+
+    if (user) {
+      if (!user.googleId) {
+        user.googleId = googleId;
+        user.avatar = user.avatar || picture;
+        await user.save();
+      }
+    } else {
+      // Create a new user if one doesn't exist
+      user = await User.create({
+        googleId,
+        email,
+        fullName: name, // Provide the required 'fullName' field
+        avatar: picture,
+      });
+    }
+
+    // Generate our own JWT for the user
+    const token = generateToken(user._id);
+
+    const userResponse = {
+        id: user._id,
+        fullName: user.fullName,
+        email: user.email,
+        role: user.role,
+        avatar: user.avatar,
+        isEmailVerified: user.isEmailVerified,
+        createdAt: user.createdAt
+    };
+
+    res.status(200).json({
       success: true,
-      message: 'Logged out successfully'
+      message: 'Google login successful',
+      // Structure the response to match your other auth endpoints
+      data: {
+        token,
+        user: userResponse
+      }
     });
   } catch (error) {
-    console.error('Logout error:', error);
-    res.status(500).json({
+    console.error('Google login error:', error);
+    res.status(401).json({
       success: false,
-      message: 'Server error during logout'
+      message: 'Google Sign-In failed. Please try again.'
     });
   }
 };
@@ -254,11 +286,6 @@ module.exports = {
   login,
   getMe,
   updateProfile,
-  logout
+  logout,
+  googleLogin
 };
-
-
-
-
-
-

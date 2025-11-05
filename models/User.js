@@ -18,7 +18,10 @@ const userSchema = new mongoose.Schema({
   },
   password: {
     type: String,
-    required: [true, 'Password is required'],
+    // This makes the password required ONLY if it's not a Google user
+    required: function() {
+      return !this.googleId;
+    },
     minlength: [6, 'Password must be at least 6 characters'],
     select: false // Don't include password in queries by default
   },
@@ -100,6 +103,14 @@ const userSchema = new mongoose.Schema({
   isActive: {
     type: Boolean,
     default: true
+  },
+  googleId: {
+    type: String,
+    unique: true,
+    sparse: true
+  },
+  avatar: {
+    type: String
   }
 }, {
   timestamps: true
@@ -114,10 +125,12 @@ userSchema.virtual('isLocked').get(function() {
 userSchema.index({ email: 1 });
 userSchema.index({ createdAt: -1 });
 
-// Hash password before saving
+// Hash password before saving, but only if it exists and is modified
 userSchema.pre('save', async function(next) {
   // Only hash the password if it has been modified (or is new)
-  if (!this.isModified('password')) return next();
+  if (!this.isModified('password')) {
+    return next();
+  }
 
   try {
     // Hash password with cost of 12
@@ -132,14 +145,13 @@ userSchema.pre('save', async function(next) {
 // Compare password method
 userSchema.methods.comparePassword = async function(candidatePassword) {
   if (!this.password) {
-    throw new Error('Password not set');
+    throw new Error('Password not set for this account. Try a social login.');
   }
   return await bcrypt.compare(candidatePassword, this.password);
 };
 
 // Increment login attempts
 userSchema.methods.incLoginAttempts = function() {
-  // If we have a previous lock that has expired, restart at 1
   if (this.lockUntil && this.lockUntil < Date.now()) {
     return this.updateOne({
       $unset: { lockUntil: 1 },
@@ -149,7 +161,6 @@ userSchema.methods.incLoginAttempts = function() {
   
   const updates = { $inc: { loginAttempts: 1 } };
   
-  // Lock account after 5 failed attempts for 2 hours
   if (this.loginAttempts + 1 >= 5 && !this.isLocked) {
     updates.$set = { lockUntil: Date.now() + 2 * 60 * 60 * 1000 }; // 2 hours
   }
@@ -175,9 +186,3 @@ userSchema.methods.toJSON = function() {
 };
 
 module.exports = mongoose.model('User', userSchema);
-
-
-
-
-
-
