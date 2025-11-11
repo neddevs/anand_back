@@ -2,9 +2,9 @@ const PoojaBooking = require('../models/PoojaBooking');
 const emailService = require('../services/emailService');
 const { validationResult } = require('express-validator');
 
-// @desc    Create a new pooja booking
+// @desc    Create a new pooja booking and prepare for payment
 // @route   POST /api/bookings
-// @access  Public
+// @access  Private (This route must be protected)
 const createBooking = async (req, res) => {
   try {
     // Check for validation errors
@@ -40,8 +40,9 @@ const createBooking = async (req, res) => {
       });
     }
 
-    // Create new booking
+    // Create new booking and associate with the logged-in user
     const booking = new PoojaBooking({
+      user: req.user.id, // FIX: Associate the booking with the user from the auth token
       devoteeName,
       email,
       phone,
@@ -50,91 +51,35 @@ const createBooking = async (req, res) => {
       poojaDate: bookingDate,
       poojaTime,
       specialRequests: specialRequests || ''
+      // paymentStatus will default to 'pending'
     });
 
     // Save booking to database
     const savedBooking = await booking.save();
 
-    // Send confirmation email
-    try {
-      const emailResult = await emailService.sendPoojaBookingConfirmation({
-        devoteeName,
-        email,
-        poojaType,
-        temple,
-        poojaDate: bookingDate,
-        poojaTime,
-        specialRequests
-      });
-
-      // Update booking with email status
-      savedBooking.emailSent = true;
-      savedBooking.emailSentAt = new Date();
-      await savedBooking.save();
-
-      // Send admin notification (don't wait for it)
-      emailService.sendAdminNotification({
-        devoteeName,
-        email,
-        poojaType,
-        temple,
-        poojaDate: bookingDate,
-        poojaTime
-      }).catch(err => {
-        console.error('Admin notification failed:', err);
-      });
-
-      res.status(201).json({
-        success: true,
-        message: 'Pooja booking created successfully and confirmation email sent',
-        data: {
-          bookingId: savedBooking.bookingId,
-          devoteeName: savedBooking.devoteeName,
-          email: savedBooking.email,
-          poojaType: savedBooking.poojaTypeName,
-          temple: savedBooking.templeName,
-          poojaDate: savedBooking.formattedDate,
-          poojaTime: savedBooking.formattedTime,
-          amount: savedBooking.amount,
-          currency: savedBooking.currency,
-          status: savedBooking.status,
-          emailSent: savedBooking.emailSent,
-          previewUrl: emailResult.previewUrl // For development
-        }
-      });
-
-    } catch (emailError) {
-      console.error('Email sending failed:', emailError);
-      
-      // Still return success but note email issue
-      res.status(201).json({
-        success: true,
-        message: 'Pooja booking created successfully, but email notification failed',
-        data: {
-          bookingId: savedBooking.bookingId,
-          devoteeName: savedBooking.devoteeName,
-          email: savedBooking.email,
-          poojaType: savedBooking.poojaTypeName,
-          temple: savedBooking.templeName,
-          poojaDate: savedBooking.formattedDate,
-          poojaTime: savedBooking.formattedTime,
-          amount: savedBooking.amount,
-          currency: savedBooking.currency,
-          status: savedBooking.status,
-          emailSent: false,
-          emailError: 'Failed to send confirmation email'
-        }
-      });
-    }
+    // The confirmation email is now sent AFTER successful payment via the paymentController.
+    // We simply return the necessary data to the frontend to initiate the payment.
+    res.status(201).json({
+      success: true,
+      message: 'Booking created successfully. Proceeding to payment.',
+      data: {
+        bookingId: savedBooking.bookingId,
+        poojaType: savedBooking.poojaType, // Send the ID for consistency
+        amount: savedBooking.amount,
+        currency: savedBooking.currency,
+        devoteeName: savedBooking.devoteeName,
+        email: savedBooking.email,
+        phone: savedBooking.phone
+      }
+    });
 
   } catch (error) {
     console.error('Booking creation error:', error);
     
-    // Handle duplicate booking ID error
     if (error.code === 11000) {
       return res.status(400).json({
         success: false,
-        message: 'Booking ID already exists. Please try again.'
+        message: 'Duplicate Booking ID error. Please try again.'
       });
     }
 
@@ -249,7 +194,6 @@ const updateBookingStatus = async (req, res) => {
       });
     }
 
-    // Update fields
     if (status) booking.status = status;
     if (liveStreamLink) booking.liveStreamLink = liveStreamLink;
     if (liveStreamPassword) booking.liveStreamPassword = liveStreamPassword;
@@ -285,10 +229,8 @@ const getAllBookings = async (req, res) => {
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 10;
     const skip = (page - 1) * limit;
-
     const filter = {};
     
-    // Add filters if provided
     if (req.query.status) filter.status = req.query.status;
     if (req.query.poojaType) filter.poojaType = req.query.poojaType;
     if (req.query.temple) filter.temple = req.query.temple;
@@ -304,7 +246,6 @@ const getAllBookings = async (req, res) => {
       .limit(limit);
 
     const total = await PoojaBooking.countDocuments(filter);
-
     const formattedBookings = bookings.map(booking => ({
       bookingId: booking.bookingId,
       devoteeName: booking.devoteeName,
@@ -348,58 +289,18 @@ const getAllBookings = async (req, res) => {
 // @access  Private (Admin only)
 const getBookingStats = async (req, res) => {
   try {
-    const stats = await PoojaBooking.aggregate([
-      {
-        $group: {
-          _id: null,
-          totalBookings: { $sum: 1 },
-          totalRevenue: { $sum: '$amount' },
-          confirmedBookings: {
-            $sum: { $cond: [{ $eq: ['$status', 'confirmed'] }, 1, 0] }
-          },
-          completedBookings: {
-            $sum: { $cond: [{ $eq: ['$status', 'completed'] }, 1, 0] }
-          }
-        }
-      }
-    ]);
-
-    const poojaTypeStats = await PoojaBooking.aggregate([
-      {
-        $group: {
-          _id: '$poojaType',
-          count: { $sum: 1 },
-          revenue: { $sum: '$amount' }
-        }
-      },
-      { $sort: { count: -1 } }
-    ]);
-
-    const templeStats = await PoojaBooking.aggregate([
-      {
-        $group: {
-          _id: '$temple',
-          count: { $sum: 1 }
-        }
-      },
-      { $sort: { count: -1 } },
-      { $limit: 10 }
-    ]);
+    const stats = await PoojaBooking.aggregate([ { $group: { _id: null, totalBookings: { $sum: 1 }, totalRevenue: { $sum: '$amount' }, confirmedBookings: { $sum: { $cond: [{ $eq: ['$status', 'confirmed'] }, 1, 0] } }, completedBookings: { $sum: { $cond: [{ $eq: ['$status', 'completed'] }, 1, 0] } } } } ]);
+    const poojaTypeStats = await PoojaBooking.aggregate([ { $group: { _id: '$poojaType', count: { $sum: 1 }, revenue: { $sum: '$amount' } } }, { $sort: { count: -1 } } ]);
+    const templeStats = await PoojaBooking.aggregate([ { $group: { _id: '$temple', count: { $sum: 1 } } }, { $sort: { count: -1 } }, { $limit: 10 } ]);
 
     res.json({
       success: true,
       data: {
-        overview: stats[0] || {
-          totalBookings: 0,
-          totalRevenue: 0,
-          confirmedBookings: 0,
-          completedBookings: 0
-        },
+        overview: stats[0] || { totalBookings: 0, totalRevenue: 0, confirmedBookings: 0, completedBookings: 0 },
         poojaTypeStats,
         templeStats
       }
     });
-
   } catch (error) {
     console.error('Get booking stats error:', error);
     res.status(500).json({
@@ -417,4 +318,3 @@ module.exports = {
   getAllBookings,
   getBookingStats
 };
-
