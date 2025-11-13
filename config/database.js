@@ -2,9 +2,9 @@ const mongoose = require('mongoose');
 
 const connectDB = async () => {
   try {
-    const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/bhakti-bhoomi';
+    const MONGODB_URI = process.env.MONGODB_URI;
 
-    const conn = await mongoose.connect('mongodb://localhost:27017/bhakti-bhoomi', {
+    const conn = await mongoose.connect(MONGODB_URI, {
       useNewUrlParser: true,
       useUnifiedTopology: true,
       serverSelectionTimeoutMS: 5000, // Keep trying to send operations for 5 seconds

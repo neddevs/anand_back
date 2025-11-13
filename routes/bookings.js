@@ -8,91 +8,57 @@ const {
   getAllBookings,
   getBookingStats
 } = require('../controllers/bookingController');
-const { protect: auth } = require('../middleware/auth');
+const { protect: auth, authorize } = require('../middleware/auth');
 
 const router = express.Router();
 
 // Validation middleware for booking creation
 const bookingValidation = [
-  body('devoteeName')
-    .trim()
-    .notEmpty()
-    .withMessage('Devotee name is required')
-    .isLength({ max: 100 })
-    .withMessage('Devotee name cannot be more than 100 characters'),
-  
-  body('email')
-    .isEmail()
-    .withMessage('Please enter a valid email address')
-    .normalizeEmail(),
-  
-  body('phone')
-    .matches(/^[\+]?[1-9][\d]{0,15}$/)
-    .withMessage('Please enter a valid phone number'),
-  
-  body('poojaType')
-    .isIn(['daily', 'special', 'festival', 'remedial', 'house-warming', 'success'])
-    .withMessage('Please select a valid pooja type'),
-  
-  body('temple')
-    .trim()
-    .notEmpty()
-    .withMessage('Please select a temple'),
-  
-  body('poojaDate')
-    .isISO8601()
-    .withMessage('Please enter a valid date')
-    .custom((value) => {
-      const bookingDate = new Date(value);
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      
-      if (bookingDate < today) {
-        throw new Error('Booking date cannot be in the past');
-      }
-      
-      return true;
-    }),
-  
-  body('poojaTime')
-    .matches(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/)
-    .withMessage('Please enter a valid time format (HH:MM)'),
-  
-  body('specialRequests')
-    .optional()
-    .trim()
-    .isLength({ max: 500 })
-    .withMessage('Special requests cannot be more than 500 characters')
+  body('devoteeName').trim().notEmpty().withMessage('Devotee name is required'),
+  body('email').isEmail().withMessage('Please enter a valid email address'),
+  body('phone').matches(/^[\+]?[1-9][\d]{0,15}$/).withMessage('Please enter a valid phone number'),
+  body('poojaType').notEmpty().withMessage('Please select a valid pooja type'),
+  body('temple').trim().notEmpty().withMessage('Please select a temple'),
+  body('poojaDate').isISO8601().withMessage('Please enter a valid date'),
+  body('poojaTime').matches(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/).withMessage('Please enter a valid time format (HH:MM)'),
 ];
 
 // @route   POST /api/bookings
 // @desc    Create a new pooja booking
-// @access  Public
-router.post('/', bookingValidation, createBooking);
+// @access  Private
+// 'protect' will run first, create req.user, and then call createBooking.
+router.post('/', auth, bookingValidation, createBooking);
+
+
+// @route   GET /api/bookings/my-bookings
+// @desc    Get bookings for the currently logged-in user
+// @access  Private
+// NOTE: Ensure you have created the `getUserBookings` function in your controller.
+router.get('/my-bookings', auth, getBookingsByEmail);
+
 
 // @route   GET /api/bookings/:bookingId
-// @desc    Get booking by ID
-// @access  Public
-router.get('/:bookingId', getBookingById);
+// @desc    Get a specific booking by its ID
+// @access  Private (Your controller should verify ownership)
+router.get('/:bookingId', auth, getBookingById);
 
-// @route   GET /api/bookings/email/:email
-// @desc    Get bookings by email
-// @access  Public
-router.get('/email/:email', getBookingsByEmail);
 
-// @route   PUT /api/bookings/:bookingId/status
-// @desc    Update booking status (Admin only)
-// @access  Private
-router.put('/:bookingId/status', auth, updateBookingStatus);
+// --- Admin Only Routes ---
 
 // @route   GET /api/bookings
-// @desc    Get all bookings (Admin only)
-// @access  Private
-router.get('/', auth, getAllBookings);
+// @desc    Get all bookings
+// @access  Private/Admin
+router.get('/', auth, authorize('admin'), getAllBookings);
 
 // @route   GET /api/bookings/stats
-// @desc    Get booking statistics (Admin only)
-// @access  Private
-router.get('/stats', auth, getBookingStats);
+// @desc    Get booking statistics
+// @access  Private/Admin
+router.get('/stats', auth, authorize('admin'), getBookingStats);
+
+// @route   PUT /api/bookings/:bookingId/status
+// @desc    Update booking status
+// @access  Private/Admin
+router.put('/:bookingId/status', auth, authorize('admin'), updateBookingStatus);
+
 
 module.exports = router;

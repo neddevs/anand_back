@@ -7,6 +7,7 @@ require('dotenv').config();
 const connectDB = require('./config/database');
 const authRoutes = require('./routes/auth');
 const bookingRoutes = require('./routes/bookings');
+const paymentRoute = require('./routes/payment');
 
 // Connect to database
 connectDB();
@@ -61,6 +62,7 @@ app.get('/api/health', (req, res) => {
 // API routes
 app.use('/api/auth', authRoutes);
 app.use('/api/bookings', bookingRoutes);
+app.use('/api/payment', paymentRoute);
 
 // 404 handler
 app.use('*', (req, res) => {
