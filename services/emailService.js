@@ -1,81 +1,12 @@
-const nodemailer = require('nodemailer');
+const sgMail = require('@sendgrid/mail');
 
-class EmailService {
-  constructor() {
-    this.transporter = null;
-    this.initializeTransporter();
-  }
+sgMail.setApiKey(process.env.SENDGRID_API_KEY);
 
-  initializeTransporter() {
-    // Create transporter based on environment
-    if (process.env.NODE_ENV === 'production') {
-      // Production email configuration (Gmail, SendGrid, etc.)
-      this.transporter = nodemailer.createTransport({
-        service: 'gmail',
-        auth: {
-          user: process.env.EMAIL_USER,
-          pass: process.env.EMAIL_PASSWORD
-        }
-      });
-    } else {
-      // Development configuration using Ethereal Email (fake SMTP)
-      this.transporter = nodemailer.createTransport({
-        host: 'smtp.ethereal.email',
-        port: 587,
-        auth: {
-          user: process.env.ETHEREAL_USER || 'ethereal.user@ethereal.email',
-          pass: process.env.ETHEREAL_PASS || 'ethereal.pass'
-        }
-      });
-    }
-  }
-
-  async sendPoojaBookingConfirmation(bookingData) {
-    try {
-      const { devoteeName, email, poojaType, temple, poojaDate, poojaTime, specialRequests } = bookingData;
-      
-      // Generate booking ID
-      const bookingId = `PB${Date.now()}${Math.random().toString(36).substr(2, 5).toUpperCase()}`;
-      
-      // Create email content
-      const emailContent = this.createBookingEmailContent({
-        bookingId,
-        devoteeName,
-        poojaType,
-        temple,
-        poojaDate,
-        poojaTime,
-        specialRequests
-      });
-
-      const mailOptions = {
-        from: process.env.EMAIL_FROM || 'noreply@bhaktibhoomi.com',
-        to: email,
-        subject: `Pooja Booking Confirmed - ${bookingId}`,
-        html: emailContent.html,
-        text: emailContent.text
-      };
-
-      const info = await this.transporter.sendMail(mailOptions);
-      
-      // In development, log the preview URL
-      if (process.env.NODE_ENV !== 'production') {
-        console.log('Preview URL: %s', nodemailer.getTestMessageUrl(info));
-      }
-
-      return {
-        success: true,
-        messageId: info.messageId,
-        bookingId,
-        previewUrl: process.env.NODE_ENV !== 'production' ? nodemailer.getTestMessageUrl(info) : null
-      };
-    } catch (error) {
-      console.error('Email sending failed:', error);
-      throw new Error('Failed to send confirmation email');
-    }
-  }
-
-  createBookingEmailContent({ bookingId, devoteeName, poojaType, temple, poojaDate, poojaTime, specialRequests }) {
+/**
+ * Creates the HTML and text content for a booking confirmation email.
+ * This is a helper function and does not need to be part of the class.
+ */
+  function createBookingEmailContent({ bookingId, devoteeName, poojaType, temple, poojaDate, poojaTime, specialRequests }) {
     const templeNames = {
       'tirupati': 'Tirupati Balaji Temple, Andhra Pradesh',
       'varanasi': 'Kashi Vishwanath Temple, Varanasi',
@@ -321,13 +252,49 @@ For any queries, please contact us at support@bhaktibhoomi.com
     return { html, text };
   }
 
+
+class EmailService {
+  async sendPoojaBookingConfirmation(bookingData) {
+    try {
+      // Generate the email content using the helper function from above
+      const emailContent = createBookingEmailContent(bookingData);
+
+      const msg = {
+        to: bookingData.email,
+        from: {
+            name: 'Bhakti Bhoomi',
+            email: process.env.SENDER_EMAIL
+        },
+        subject: `Pooja Booking Confirmed - ${bookingData.bookingId}`,
+        html: emailContent.html,
+        text: emailContent.text,
+      };
+
+      await sgMail.send(msg);
+      console.log(`✅ Confirmation email sent successfully to ${bookingData.email}`);
+      return { success: true };
+
+    } catch (error) {
+      console.error('SendGrid email sending failed:', error);
+      // It's helpful to log the detailed error from SendGrid
+      if (error.response) {
+        console.error(error.response.body);
+      }
+      // Re-throw the error so the calling function knows something went wrong
+      throw new Error('Failed to send confirmation email.');
+    }
+  }
+
   async sendAdminNotification(bookingData) {
     try {
       const { devoteeName, email, poojaType, temple, poojaDate, poojaTime } = bookingData;
       
-      const mailOptions = {
-        from: process.env.EMAIL_FROM || 'noreply@bhaktibhoomi.com',
-        to: process.env.ADMIN_EMAIL || 'admin@bhaktibhoomi.com',
+      const msg = {
+        to: process.env.ADMIN_EMAIL,
+        from: {
+            name: 'Bhakti Bhoomi Notifier',
+            email: process.env.SENDER_EMAIL,
+        },
         subject: `New Pooja Booking - ${devoteeName}`,
         html: `
           <h2>New Pooja Booking Received</h2>
@@ -335,18 +302,21 @@ For any queries, please contact us at support@bhaktibhoomi.com
           <p><strong>Email:</strong> ${email}</p>
           <p><strong>Pooja Type:</strong> ${poojaType}</p>
           <p><strong>Temple:</strong> ${temple}</p>
-          <p><strong>Date:</strong> ${poojaDate}</p>
-          <p><strong>Time:</strong> ${poojaTime}</p>
-          <p><strong>Booking Time:</strong> ${new Date().toLocaleString()}</p>
+          <p><strong>Date & Time:</strong> ${new Date(poojaDate).toLocaleDateString()} at ${poojaTime}</p>
+          <p>This booking has been successfully paid for.</p>
         `
       };
 
-      await this.transporter.sendMail(mailOptions);
+      await sgMail.send(msg);
+      console.log(`✅ Admin notification sent successfully.`);
       return { success: true };
+
     } catch (error) {
-      console.error('Admin notification failed:', error);
-      // Don't throw error for admin notification failure
-      return { success: false, error: error.message };
+      console.error('SendGrid admin notification failed:', error);
+      if (error.response) {
+        console.error(error.response.body);
+      }
+      return { success: false };
     }
   }
 }

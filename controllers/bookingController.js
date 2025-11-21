@@ -310,10 +310,51 @@ const getBookingStats = async (req, res) => {
   }
 };
 
+// TODO :- Remove the less secure getBookingsByEmail (no authentication)
+// @desc    Get bookings for the logged-in user
+// @route   GET /api/bookings/my-bookings
+// @access  Private
+const getUserBookings = async (req, res) => {
+  try {
+    const bookings = await PoojaBooking.find({ user: req.user.id })
+      .sort({ poojaDate: -1 }); // Sort by newest pooja date first
+
+    if (!bookings) {
+      return res.status(404).json({ success: false, message: 'No bookings found for this user' });
+    }
+
+    const formattedBookings = bookings.map(booking => ({
+      bookingId: booking.bookingId,
+      devoteeName: booking.devoteeName,
+      poojaType: booking.poojaTypeName,
+      temple: booking.templeName,
+      poojaDate: booking.formattedDate,
+      poojaTime: booking.formattedTime,
+      amount: booking.amount,
+      status: booking.status,
+      paymentStatus: booking.paymentStatus,
+      createdAt: booking.createdAt
+    }));
+
+    res.json({
+      success: true,
+      data: formattedBookings
+    });
+
+  } catch (error) {
+    console.error('Get user bookings error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Internal server error'
+    });
+  }
+};
+
 module.exports = {
   createBooking,
   getBookingById,
-  getBookingsByEmail,
+  // getBookingsByEmail, // TODO :- To be depricated 
+  getUserBookings,
   updateBookingStatus,
   getAllBookings,
   getBookingStats
