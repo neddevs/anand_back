@@ -3,10 +3,11 @@ const { body } = require('express-validator');
 const {
   createBooking,
   getBookingById,
-  getBookingsByEmail,
+  // getBookingsByEmail,
   updateBookingStatus,
   getAllBookings,
-  getBookingStats
+  getBookingStats,
+  getUserBookings
 } = require('../controllers/bookingController');
 const { protect: auth, authorize } = require('../middleware/auth');
 
@@ -34,7 +35,7 @@ router.post('/', auth, bookingValidation, createBooking);
 // @desc    Get bookings for the currently logged-in user
 // @access  Private
 // NOTE: Ensure you have created the `getUserBookings` function in your controller.
-router.get('/my-bookings', auth, getBookingsByEmail);
+router.get('/my-bookings', auth, getUserBookings);
 
 
 // @route   GET /api/bookings/:bookingId
