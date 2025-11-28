@@ -213,8 +213,8 @@ sgMail.setApiKey(process.env.SENDGRID_API_KEY);
               May the divine blessings be with you
               <span class="om-symbol">ॐ</span>
             </p>
-            <p>Thank you for choosing Bhakti Bhoomi for your spiritual journey</p>
-            <p>For any queries, please contact us at support@bhaktibhoomi.com</p>
+            <p>Thank you for choosing Anandmaya for your spiritual journey</p>
+            <p>For any queries, please contact us at support@anandmaya.com</p>
           </div>
         </div>
       </body>
@@ -245,8 +245,8 @@ What's Next?
 
 May the divine blessings be with you!
 
-Thank you for choosing Bhakti Bhoomi for your spiritual journey.
-For any queries, please contact us at support@bhaktibhoomi.com
+Thank you for choosing Anandmaya for your spiritual journey.
+For any queries, please contact us at support@anandmaya.com
     `;
 
     return { html, text };
@@ -262,7 +262,7 @@ class EmailService {
       const msg = {
         to: bookingData.email,
         from: {
-            name: 'Bhakti Bhoomi',
+            name: 'Anandmaya',
             email: process.env.SENDER_EMAIL
         },
         subject: `Pooja Booking Confirmed - ${bookingData.bookingId}`,
@@ -292,7 +292,7 @@ class EmailService {
       const msg = {
         to: process.env.ADMIN_EMAIL,
         from: {
-            name: 'Bhakti Bhoomi Notifier',
+            name: 'Anandmaya Notifier',
             email: process.env.SENDER_EMAIL,
         },
         subject: `New Pooja Booking - ${devoteeName}`,
