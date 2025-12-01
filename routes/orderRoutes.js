@@ -1,12 +1,21 @@
 const express = require('express');
 const router = express.Router();
-const { createOrder, getMyOrders } = require('../controllers/orderController');
-const { protect } = require('../middleware/auth'); 
+const {
+  createOrder,
+  getMyOrders,
+  getAllOrders,       
+  updateOrderStatus   
+} = require('../controllers/orderController');
+const { protect, authorize } = require('../middleware/auth'); 
 
-// All order routes are protected
-router.use(protect);
+// --- USER-SPECIFIC ROUTES ---
+// These routes are protected, requiring a valid login.
+router.route('/').post(protect, createOrder);
+router.route('/my-orders').get(protect, getMyOrders);
 
-router.post('/', createOrder);
-router.get('/my-orders', getMyOrders);
+// --- ADMIN-ONLY ROUTES ---
+// These routes require a valid login AND an 'admin' role.
+router.route('/').get(protect, authorize('admin'), getAllOrders);
+router.route('/:id/status').put(protect, authorize('admin'), updateOrderStatus);
 
 module.exports = router;

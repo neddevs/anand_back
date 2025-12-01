@@ -33,7 +33,6 @@ exports.createOrder = async (req, res) => {
       orderItems,
       shippingAddress,
       totalAmount,
-      // paymentStatus will default to 'pending'
     });
 
     const createdOrder = await order.save();
@@ -61,6 +60,64 @@ exports.getMyOrders = async (req, res) => {
     res.json({ success: true, data: orders });
   } catch (error) {
     console.error('Get my orders error:', error);
+    res.status(500).json({ success: false, message: 'Server Error' });
+  }
+};
+
+/**
+ * @desc    Get all orders (Admin)
+ * @route   GET /api/orders
+ * @access  Private/Admin
+ */
+exports.getAllOrders = async (req, res) => {
+  try {
+    const orders = await Order.find({}).populate('user', 'id fullName email').sort({ createdAt: -1 });
+    res.json({ success: true, data: orders });
+  } catch (error) {
+    console.error('Get all orders error:', error);
+    res.status(500).json({ success: false, message: 'Server Error' });
+  }
+};
+
+/**
+ * @desc    Update order status (Admin)
+ * @route   PUT /api/orders/:id/status
+ * @access  Private/Admin
+ */
+exports.updateOrderStatus = async (req, res) => {
+  try {
+    const order = await Order.findById(req.params.id);
+
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order not found' });
+    }
+
+    const { status } = req.body;
+    if (!status) {
+        return res.status(400).json({ success: false, message: 'Status is required.' });
+    }
+    
+    // Validate the status
+    const allowedStatuses = ['Processing', 'Shipped', 'Delivered', 'Cancelled'];
+    if (!allowedStatuses.includes(status)) {
+        return res.status(400).json({ success: false, message: 'Invalid status provided.' });
+    }
+
+    order.orderStatus = status;
+
+    if (status === 'Delivered') {
+      order.deliveredAt = Date.now();
+    }
+
+    const updatedOrder = await order.save();
+
+    res.json({
+      success: true,
+      message: 'Order status updated successfully.',
+      data: updatedOrder,
+    });
+  } catch (error) {
+    console.error('Update order status error:', error);
     res.status(500).json({ success: false, message: 'Server Error' });
   }
 };
