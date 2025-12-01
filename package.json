@@ -9,7 +9,9 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "test:db": "node test-db.js",
     "test:api": "node test-api.js",
-    "test:all": "npm run test:db && npm run test:api"
+    "test:all": "npm run test:db && npm run test:api",
+    "seed": "node utils/seeder.js",
+    "seed:destroy": "node utils/seeder.js -d"
   },
   "keywords": [
     "spiritual",
