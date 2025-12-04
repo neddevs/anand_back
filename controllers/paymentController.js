@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const PoojaBooking = require('../models/PoojaBooking');
 const Order = require('../models/Order'); // <-- Import the Order model
 const emailService = require('../services/emailService');
+const User = require('../models/User');
 
 // Initialize Razorpay client from environment variables
 const razorpay = new Razorpay({
@@ -64,7 +65,7 @@ const verifyPayment = async (req, res) => {
     const { razorpay_order_id, razorpay_payment_id, razorpay_signature, entityId, entityType } = req.body;
 
     if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature || !entityId || !entityType) {
-        return res.status(400).json({ success: false, message: 'Missing required payment details for verification.' });
+      return res.status(400).json({ success: false, message: 'Missing required payment details for verification.' });
     }
     // ---------------------------------------------
 
@@ -95,7 +96,7 @@ const verifyPayment = async (req, res) => {
         paidAt: new Date()
       };
       await booking.save();
-      
+
       // Send Pooja Booking confirmation email
       try {
         await emailService.sendPoojaBookingConfirmation({ ...booking.toObject(), poojaType: booking.poojaTypeName, temple: booking.templeName });
@@ -108,7 +109,7 @@ const verifyPayment = async (req, res) => {
     } else if (entityType === 'order') {
       const order = await Order.findById(entityId);
       if (!order) return res.status(404).json({ success: false, message: 'Store order not found.' });
-      
+
       order.paymentStatus = 'paid';
       // The orderStatus remains 'Processing' until an admin ships it
       order.paymentDetails = {
@@ -116,10 +117,15 @@ const verifyPayment = async (req, res) => {
         paymentId: razorpay_payment_id,
       };
       await order.save();
-      
-      // TODO: Send Store Order confirmation email
-      // You can create a new method in emailService for this.
-      // e.g., await emailService.sendStoreOrderConfirmation(order);
+
+      try {
+        // fetch user's details for the email.
+        const orderUser = await User.findById(order.user);
+        // Pass the full order object and the user object to the email service
+        await emailService.sendStoreOrderConfirmation({ ...order.toObject(), user: orderUser.toObject() });
+      } catch (emailError) {
+        console.error(`Failed to send email for store order ${entityId}:`, emailError);
+      }
 
     } else {
       return res.status(400).json({ success: false, message: 'Invalid entity type for payment verification.' });
@@ -129,8 +135,8 @@ const verifyPayment = async (req, res) => {
       success: true,
       message: 'Payment verified successfully.',
       data: {
-          orderId: razorpay_order_id,
-          paymentId: razorpay_payment_id
+        orderId: razorpay_order_id,
+        paymentId: razorpay_payment_id
       }
     });
 

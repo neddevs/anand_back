@@ -6,44 +6,44 @@ sgMail.setApiKey(process.env.SENDGRID_API_KEY);
  * Creates the HTML and text content for a booking confirmation email.
  * This is a helper function and does not need to be part of the class.
  */
-  function createBookingEmailContent({ bookingId, devoteeName, poojaType, temple, poojaDate, poojaTime, specialRequests }) {
-    const templeNames = {
-      'tirupati': 'Tirupati Balaji Temple, Andhra Pradesh',
-      'varanasi': 'Kashi Vishwanath Temple, Varanasi',
-      'jagannath': 'Jagannath Temple, Puri',
-      'somnath': 'Somnath Temple, Gujarat',
-      'golden-temple': 'Golden Temple, Amritsar',
-      'meenakshi': 'Meenakshi Temple, Madurai',
-      'rameshwaram': 'Ramanathaswamy Temple, Rameshwaram',
-      'badrinath': 'Badrinath Temple, Uttarakhand',
-      'kedarnath': 'Kedarnath Temple, Uttarakhand',
-      'gangotri': 'Gangotri Temple, Uttarakhand',
-      'yamunotri': 'Yamunotri Temple, Uttarakhand',
-      'vaishno-devi': 'Vaishno Devi Temple, Jammu',
-      'siddhivinayak': 'Siddhivinayak Temple, Mumbai',
-      'shirdi': 'Shirdi Sai Baba Temple, Maharashtra',
-      'sabarimala': 'Sabarimala Temple, Kerala',
-      'bagalamukhi': 'Maa Bagalamukhi Temple, Haridwar',
-      'kalighat': 'Kalighat Temple, Kolkata',
-      'vindhyvasini': 'Maa Vindhyvasini',
-      'loknath': 'Loknath Temple, Puri',
-      'lingaraj': 'Lingaraj Temple, Bhubaneswar'
-    };
+function createBookingEmailContent({ bookingId, devoteeName, poojaType, temple, poojaDate, poojaTime, specialRequests }) {
+  const templeNames = {
+    'tirupati': 'Tirupati Balaji Temple, Andhra Pradesh',
+    'varanasi': 'Kashi Vishwanath Temple, Varanasi',
+    'jagannath': 'Jagannath Temple, Puri',
+    'somnath': 'Somnath Temple, Gujarat',
+    'golden-temple': 'Golden Temple, Amritsar',
+    'meenakshi': 'Meenakshi Temple, Madurai',
+    'rameshwaram': 'Ramanathaswamy Temple, Rameshwaram',
+    'badrinath': 'Badrinath Temple, Uttarakhand',
+    'kedarnath': 'Kedarnath Temple, Uttarakhand',
+    'gangotri': 'Gangotri Temple, Uttarakhand',
+    'yamunotri': 'Yamunotri Temple, Uttarakhand',
+    'vaishno-devi': 'Vaishno Devi Temple, Jammu',
+    'siddhivinayak': 'Siddhivinayak Temple, Mumbai',
+    'shirdi': 'Shirdi Sai Baba Temple, Maharashtra',
+    'sabarimala': 'Sabarimala Temple, Kerala',
+    'bagalamukhi': 'Maa Bagalamukhi Temple, Haridwar',
+    'kalighat': 'Kalighat Temple, Kolkata',
+    'vindhyvasini': 'Maa Vindhyvasini',
+    'loknath': 'Loknath Temple, Puri',
+    'lingaraj': 'Lingaraj Temple, Bhubaneswar'
+  };
 
-    const templeName = templeNames[temple] || temple;
-    const formattedDate = new Date(poojaDate).toLocaleDateString('en-IN', {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric'
-    });
-    const formattedTime = new Date(`2000-01-01T${poojaTime}`).toLocaleTimeString('en-IN', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true
-    });
+  const templeName = templeNames[temple] || temple;
+  const formattedDate = new Date(poojaDate).toLocaleDateString('en-IN', {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric'
+  });
+  const formattedTime = new Date(`2000-01-01T${poojaTime}`).toLocaleTimeString('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true
+  });
 
-    const html = `
+  const html = `
       <!DOCTYPE html>
       <html>
       <head>
@@ -221,7 +221,7 @@ sgMail.setApiKey(process.env.SENDGRID_API_KEY);
       </html>
     `;
 
-    const text = `
+  const text = `
 Pooja Booking Confirmation
 
 Dear ${devoteeName},
@@ -249,8 +249,8 @@ Thank you for choosing Anandmaya for your spiritual journey.
 For any queries, please contact us at support@anandmaya.com
     `;
 
-    return { html, text };
-  }
+  return { html, text };
+}
 
 
 class EmailService {
@@ -262,8 +262,8 @@ class EmailService {
       const msg = {
         to: bookingData.email,
         from: {
-            name: 'Anandmaya',
-            email: process.env.SENDER_EMAIL
+          name: 'Anandmaya',
+          email: process.env.SENDER_EMAIL
         },
         subject: `Pooja Booking Confirmed - ${bookingData.bookingId}`,
         html: emailContent.html,
@@ -288,12 +288,12 @@ class EmailService {
   async sendAdminNotification(bookingData) {
     try {
       const { devoteeName, email, poojaType, temple, poojaDate, poojaTime } = bookingData;
-      
+
       const msg = {
         to: process.env.ADMIN_EMAIL,
         from: {
-            name: 'Anandmaya Notifier',
-            email: process.env.SENDER_EMAIL,
+          name: 'Anandmaya Notifier',
+          email: process.env.SENDER_EMAIL,
         },
         subject: `New Pooja Booking - ${devoteeName}`,
         html: `
@@ -319,6 +319,109 @@ class EmailService {
       return { success: false };
     }
   }
+
+  async sendStoreOrderConfirmation(orderData) {
+    try {
+      const { user, orderItems, totalAmount, shippingAddress } = orderData;
+
+      const itemsHtml = orderItems.map(item => `
+        <tr>
+          <td>${item.name} (x${item.quantity})</td>
+          <td style="text-align: right;">₹${(item.price * item.quantity).toFixed(2)}</td>
+        </tr>
+      `).join('');
+
+      const html = `
+        <div style="font-family: sans-serif; max-width: 600px; margin: auto; padding: 20px; border: 1px solid #ddd;">
+          <h1 style="color: #8B4513;">🛍️ Thank You for Your Order!</h1>
+          <p>Dear ${user.fullName || shippingAddress.name}, your order has been successfully placed.</p>
+          
+          <h3>Order Summary (ID: ${orderData._id})</h3>
+          <table style="width: 100%; border-collapse: collapse;">
+            ${itemsHtml}
+            <tr style="border-top: 2px solid #ddd; font-weight: bold;">
+              <td style="padding-top: 10px;">Total</td>
+              <td style="text-align: right; padding-top: 10px;">₹${totalAmount.toFixed(2)}</td>
+            </tr>
+          </table>
+
+          <h3 style="margin-top: 30px;">Shipping Address</h3>
+          <p style="background: #f9f9f9; padding: 15px; border-radius: 5px;">
+            ${shippingAddress.address}<br>
+            ${shippingAddress.city}, ${shippingAddress.state} ${shippingAddress.postalCode}<br>
+            ${shippingAddress.country}<br>
+            Ph: ${shippingAddress.phoneNo}
+          </p>
+
+          <div style="text-align: center; margin-top: 30px; color: #777;">
+            <p>We are now processing your order. You will receive another email once your items have been shipped.</p>
+            <p>Thank you for shopping at Anandmaya.</p>
+          </div>
+        </div>
+      `;
+
+      const msg = {
+        to: user.email,
+        from: {
+          name: 'Anandmaya Store',
+          email: process.env.SENDER_EMAIL,
+        },
+        subject: `Your Anandmaya Order is Confirmed (ID: ${orderData._id})`,
+        html: html,
+      };
+
+      await sgMail.send(msg);
+      console.log(`✅ Store Order confirmation email sent successfully to ${user.email}`);
+      return { success: true };
+
+    } catch (error) {
+      console.error('SendGrid store order email failed:', error.response?.body || error);
+      throw new Error('Failed to send store order confirmation email.');
+    }
+  }
+
+async sendStatusUpdateNotification(details) {
+    try {
+      const { email, userName, entityType, entityId, newStatus, entityName } = details;
+
+      // Customize message based on the entity type and new status
+      let statusMessage = `The status of your ${entityType} for "${entityName}" (ID: ${entityId}) has been updated to:`;
+
+      const html = `
+        <div style="font-family: sans-serif; max-width: 600px; margin: auto; padding: 20px; border: 1px solid #ddd;">
+          <h1 style="color: #8B4513;">🔔 Update on Your Anandmaya ${entityType.charAt(0).toUpperCase() + entityType.slice(1)}</h1>
+          <p>Dear ${userName},</p>
+          <p>${statusMessage}</p>
+          <div style="background: #e3f2fd; border-left: 5px solid #2196f3; padding: 15px; margin: 20px 0;">
+            <p style="font-size: 1.5rem; font-weight: bold; margin: 0; text-transform: capitalize;">${newStatus}</p>
+          </div>
+          ${newStatus.toLowerCase() === 'shipped' ? '<p>Your items are on their way!</p>' : ''}
+          ${newStatus.toLowerCase() === 'completed' ? '<p>We hope you had a blessed experience.</p>' : ''}
+          <div style="text-align: center; margin-top: 30px; color: #777;">
+            <p>Thank you for choosing Anandmaya.</p>
+          </div>
+        </div>
+      `;
+
+      const msg = {
+        to: email,
+        from: {
+            name: 'Anandmaya Updates',
+            email: process.env.SENDER_EMAIL,
+        },
+        subject: `Update on your ${entityType}: ${entityId}`,
+        html: html,
+      };
+
+      await sgMail.send(msg);
+      console.log(`✅ Status update email sent successfully to ${email}`);
+      return { success: true };
+
+    } catch (error) {
+      console.error('SendGrid status update email failed:', error.response?.body || error);
+      throw new Error('Failed to send status update email.');
+    }
+}
 }
 
 module.exports = new EmailService();
