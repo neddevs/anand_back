@@ -1,6 +1,7 @@
 const PoojaBooking = require('../models/PoojaBooking');
 const emailService = require('../services/emailService');
 const { validationResult } = require('express-validator');
+const User = require('../models/User');
 
 // @desc    Create a new pooja booking and prepare for payment
 // @route   POST /api/bookings
@@ -141,41 +142,7 @@ const getBookingById = async (req, res) => {
 // @desc    Get bookings by email
 // @route   GET /api/bookings/email/:email
 // @access  Public
-const getBookingsByEmail = async (req, res) => {
-  try {
-    const { email } = req.params;
-
-    const bookings = await PoojaBooking.find({ email: email.toLowerCase() })
-      .sort({ createdAt: -1 })
-      .limit(10);
-
-    const formattedBookings = bookings.map(booking => ({
-      bookingId: booking.bookingId,
-      devoteeName: booking.devoteeName,
-      poojaType: booking.poojaTypeName,
-      temple: booking.templeName,
-      poojaDate: booking.formattedDate,
-      poojaTime: booking.formattedTime,
-      amount: booking.amount,
-      currency: booking.currency,
-      status: booking.status,
-      paymentStatus: booking.paymentStatus,
-      createdAt: booking.createdAt
-    }));
-
-    res.json({
-      success: true,
-      data: formattedBookings
-    });
-
-  } catch (error) {
-    console.error('Get bookings by email error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Internal server error'
-    });
-  }
-};
+// Deprecated
 
 // @desc    Update booking status
 // @route   PUT /api/bookings/:bookingId/status
@@ -183,33 +150,50 @@ const getBookingsByEmail = async (req, res) => {
 const updateBookingStatus = async (req, res) => {
   try {
     const { bookingId } = req.params;
-    const { status, liveStreamLink, liveStreamPassword, notes } = req.body;
+    const { status, liveStreamLink, notes } = req.body;
 
-    const booking = await PoojaBooking.findOne({ bookingId: bookingId.toUpperCase() });
+    // Use .populate() to efficiently fetch the booking AND its associated user's details
+    const booking = await PoojaBooking.findOne({ bookingId: bookingId.toUpperCase() })
+                                      .populate('user', 'fullName email');
 
     if (!booking) {
-      return res.status(404).json({
-        success: false,
-        message: 'Booking not found'
-      });
+      return res.status(404).json({ success: false, message: 'Booking not found' });
     }
 
+    const oldStatus = booking.status; // Store the status before any changes
+
+    // Update fields if they were provided in the request body
     if (status) booking.status = status;
     if (liveStreamLink) booking.liveStreamLink = liveStreamLink;
-    if (liveStreamPassword) booking.liveStreamPassword = liveStreamPassword;
     if (notes) booking.notes = notes;
+    
+    // The liveStreamPassword field seems to be missing from your model, I've removed it from here.
+    // If you add it to the model, you can uncomment the line below.
+    // if (liveStreamPassword) booking.liveStreamPassword = liveStreamPassword;
 
-    await booking.save();
+    const updatedBooking = await booking.save();
+
+    // --- Send Email Notification on Status Change ---
+    // Check if the status was provided and has actually changed
+    if (status && status !== oldStatus) {
+      try {
+        await emailService.sendStatusUpdateNotification({
+          email: updatedBooking.user.email,
+          userName: updatedBooking.user.fullName,
+          entityType: 'Pooja Booking',
+          entityId: updatedBooking.bookingId,
+          newStatus: status,
+          entityName: updatedBooking.poojaTypeName // Using the virtual getter for display
+        });
+      } catch (emailError) {
+        console.error(`Failed to send status update email for booking ${bookingId}:`, emailError);
+      }
+    }
 
     res.json({
       success: true,
       message: 'Booking updated successfully',
-      data: {
-        bookingId: booking.bookingId,
-        status: booking.status,
-        liveStreamLink: booking.liveStreamLink,
-        updatedAt: booking.updatedAt
-      }
+      data: updatedBooking
     });
 
   } catch (error) {
