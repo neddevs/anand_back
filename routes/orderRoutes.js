@@ -17,5 +17,6 @@ router.route('/my-orders').get(protect, getMyOrders);
 // These routes require a valid login AND an 'admin' role.
 router.route('/').get(protect, authorize('admin'), getAllOrders);
 router.route('/:id/status').put(protect, authorize('admin'), updateOrderStatus);
+// router.put('/:id/status', protect, authorize('admin'), updateOrderStatus);
 
 module.exports = router;

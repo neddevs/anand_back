@@ -1,5 +1,7 @@
 const Order = require('../models/Order');
 const Product = require('../models/Product');
+const User = require('../models/User');
+const emailService = require('../services/emailService'); // <-- Added the required import
 
 /**
  * @desc    Create a new order
@@ -18,7 +20,6 @@ exports.createOrder = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Shipping address is required.' });
     }
 
-    // Server-side calculation of the total amount for security
     let totalAmount = 0;
     for (const item of orderItems) {
       const product = await Product.findById(item.product);
@@ -86,18 +87,22 @@ exports.getAllOrders = async (req, res) => {
  */
 exports.updateOrderStatus = async (req, res) => {
   try {
-    const order = await Order.findById(req.params.id);
-
-    if (!order) {
-      return res.status(404).json({ success: false, message: 'Order not found' });
-    }
-
     const { status } = req.body;
+
     if (!status) {
         return res.status(400).json({ success: false, message: 'Status is required.' });
     }
     
-    // Validate the status
+    // Use .populate() to get the user's details for the email notification
+    const order = await Order.findById(req.params.id).populate('user', 'fullName email');
+
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order not found.' });
+    }
+    
+    const oldStatus = order.orderStatus;
+    
+    // Validate the new status
     const allowedStatuses = ['Processing', 'Shipped', 'Delivered', 'Cancelled'];
     if (!allowedStatuses.includes(status)) {
         return res.status(400).json({ success: false, message: 'Invalid status provided.' });
@@ -111,11 +116,28 @@ exports.updateOrderStatus = async (req, res) => {
 
     const updatedOrder = await order.save();
 
+    // --- Send Email Notification on Status Change ---
+    if (status !== oldStatus) {
+      try {
+        await emailService.sendStatusUpdateNotification({
+          email: updatedOrder.user.email,
+          userName: updatedOrder.user.fullName,
+          entityType: 'Store Order',
+          entityId: updatedOrder._id.toString(), // Use the MongoDB _id
+          newStatus: status,
+          entityName: `Order of ${updatedOrder.orderItems.length} item(s)`
+        });
+      } catch (emailError) {
+        console.error(`Failed to send status update email for order ${updatedOrder._id}:`, emailError);
+      }
+    }
+
     res.json({
       success: true,
       message: 'Order status updated successfully.',
       data: updatedOrder,
     });
+
   } catch (error) {
     console.error('Update order status error:', error);
     res.status(500).json({ success: false, message: 'Server Error' });
