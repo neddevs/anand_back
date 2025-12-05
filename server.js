@@ -10,6 +10,7 @@ const bookingRoutes = require('./routes/bookings');
 const paymentRoute = require('./routes/payment');
 const productRoutes = require('./routes/productRoutes');
 const orderRoutes = require('./routes/orderRoutes');
+const courseRoutes = require('./routes/courseRoutes');
 
 connectDB();
 
@@ -66,6 +67,7 @@ app.use('/api/bookings', bookingRoutes);
 app.use('/api/payment', paymentRoute);
 app.use('/api/products', productRoutes);
 app.use('/api/orders', orderRoutes);
+app.use('/api/courses', courseRoutes);
 
 // 404 handler
 app.use('*', (req, res) => {
