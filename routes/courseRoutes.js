@@ -5,25 +5,30 @@ const {
   createCourse,
   getAllCoursesForAdmin,
   getCourseByIdForAdmin,
-  updateCourse,           
-  deleteCourse            
+  updateCourse,
+  deleteCourse,
+  addModuleToCourse,      
+  updateModule,           
+  deleteModule            
 } = require('../controllers/courseController');
+const { protect, authorize } = require('../middleware/auth');
 
-const { protect, authorize } = require('../middleware/auth'); // Your existing auth middleware
-
-// We apply the admin authorization to the entire router for course management.
-// Any route defined in this file will now require the user to be a logged-in admin.
 router.use(protect, authorize('admin'));
 
-// Route for /api/courses
 router.route('/')
   .post(createCourse)
   .get(getAllCoursesForAdmin);
 
-// Route for /api/courses/:id
 router.route('/:id')
   .get(getCourseByIdForAdmin)
-  .put(updateCourse)      
-  .delete(deleteCourse);  
+  .put(updateCourse)
+  .delete(deleteCourse);
+
+router.route('/:courseId/modules')
+  .post(addModuleToCourse);
+
+router.route('/modules/:moduleId')
+  .put(updateModule)
+  .delete(deleteModule);
 
 module.exports = router;

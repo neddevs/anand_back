@@ -147,3 +147,100 @@ exports.deleteCourse = async (req, res) => {
     res.status(500).json({ success: false, message: 'Server Error' });
   }
 };
+
+/**
+ * @desc    Add a new module to a course
+ * @route   POST /api/courses/:courseId/modules
+ * @access  Private/Admin
+ */
+exports.addModuleToCourse = async (req, res) => {
+  try {
+    const course = await Course.findById(req.params.courseId);
+
+    if (!course) {
+      return res.status(404).json({ success: false, message: `Course not found with id of ${req.params.courseId}` });
+    }
+
+    // Add the course ID to the request body before creating the module
+    req.body.course = req.params.courseId;
+
+    const module = await Module.create(req.body);
+
+    // Add the new module's ID to the course's modules array
+    course.modules.push(module._id);
+    await course.save();
+
+    res.status(201).json({
+      success: true,
+      message: 'Module added successfully.',
+      data: module,
+    });
+  } catch (error) {
+    console.error('Add module error:', error);
+    res.status(400).json({ success: false, message: 'Error adding module', error: error.message });
+  }
+};
+
+/**
+ * @desc    Update a module
+ * @route   PUT /api/courses/modules/:moduleId
+ * @access  Private/Admin
+ */
+exports.updateModule = async (req, res) => {
+  try {
+    let module = await Module.findById(req.params.moduleId);
+
+    if (!module) {
+      return res.status(404).json({ success: false, message: `Module not found with id of ${req.params.moduleId}` });
+    }
+
+    module = await Module.findByIdAndUpdate(req.params.moduleId, req.body, {
+      new: true,
+      runValidators: true,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Module updated successfully.',
+      data: module,
+    });
+  } catch (error) {
+    console.error('Update module error:', error);
+    res.status(400).json({ success: false, message: 'Error updating module', error: error.message });
+  }
+};
+
+/**
+ * @desc    Delete a module (and its related lessons)
+ * @route   DELETE /api/courses/modules/:moduleId
+ * @access  Private/Admin
+ */
+exports.deleteModule = async (req, res) => {
+  try {
+    const module = await Module.findById(req.params.moduleId);
+
+    if (!module) {
+      return res.status(404).json({ success: false, message: `Module not found with id of ${req.params.moduleId}` });
+    }
+
+    // Before deleting the module, remove its reference from the parent course
+    await Course.findByIdAndUpdate(module.course, {
+      $pull: { modules: module._id }
+    });
+    
+    // Also, delete all lessons within this module
+    await Lesson.deleteMany({ module: module._id });
+
+    // Finally, delete the module itself
+    await module.deleteOne();
+
+    res.status(200).json({
+      success: true,
+      message: 'Module and its lessons deleted successfully.',
+      data: {},
+    });
+  } catch (error) {
+    console.error('Delete module error:', error);
+    res.status(500).json({ success: false, message: 'Server Error' });
+  }
+};
