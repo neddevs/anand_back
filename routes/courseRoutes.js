@@ -3,9 +3,12 @@ const router = express.Router();
 
 const {
   createCourse,
-  getAllCoursesForAdmin,   // <-- Import new function
-  getCourseByIdForAdmin    // <-- Import new function
+  getAllCoursesForAdmin,
+  getCourseByIdForAdmin,
+  updateCourse,           
+  deleteCourse            
 } = require('../controllers/courseController');
+
 const { protect, authorize } = require('../middleware/auth'); // Your existing auth middleware
 
 // We apply the admin authorization to the entire router for course management.
@@ -19,6 +22,8 @@ router.route('/')
 
 // Route for /api/courses/:id
 router.route('/:id')
-  .get(getCourseByIdForAdmin); 
+  .get(getCourseByIdForAdmin)
+  .put(updateCourse)      
+  .delete(deleteCourse);  
 
 module.exports = router;

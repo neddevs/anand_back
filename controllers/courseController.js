@@ -79,3 +79,71 @@ exports.getCourseByIdForAdmin = async (req, res) => {
     res.status(500).json({ success: false, message: 'Server Error' });
   }
 };
+
+/**
+ * @desc    Update a course
+ * @route   PUT /api/courses/:id
+ * @access  Private/Admin
+ */
+exports.updateCourse = async (req, res) => {
+  try {
+    let course = await Course.findById(req.params.id);
+
+    if (!course) {
+      return res.status(404).json({ success: false, message: `Course not found with id of ${req.params.id}` });
+    }
+
+    // Use findByIdAndUpdate for a concise update operation.
+    // { new: true } ensures the updated document is returned.
+    // { runValidators: true } ensures that any updates still adhere to your schema rules.
+    course = await Course.findByIdAndUpdate(req.params.id, req.body, {
+      new: true,
+      runValidators: true,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Course updated successfully.',
+      data: course,
+    });
+  } catch (error) {
+    console.error('Update course error:', error);
+    res.status(400).json({ success: false, message: 'Error updating course', error: error.message });
+  }
+};
+
+/**
+ * @desc    Delete a course (and its related content)
+ * @route   DELETE /api/courses/:id
+ * @access  Private/Admin
+ */
+exports.deleteCourse = async (req, res) => {
+  try {
+    const course = await Course.findById(req.params.id);
+
+    if (!course) {
+      return res.status(404).json({ success: false, message: `Course not found with id of ${req.params.id}` });
+    }
+
+    // --- Cascade Delete ---
+    // Before deleting the course, we must delete all associated content.
+    // 1. Delete all Lessons associated with this course.
+    await Lesson.deleteMany({ course: req.params.id });
+    // 2. Delete all Modules associated with this course.
+    await Module.deleteMany({ course: req.params.id });
+    // 3. (Optional but recommended) Delete all Enrollments for this course.
+    await Enrollment.deleteMany({ course: req.params.id });
+    
+    // 4. Finally, delete the course itself.
+    await course.deleteOne();
+
+    res.status(200).json({
+      success: true,
+      message: 'Course and all related content deleted successfully.',
+      data: {}, // No data to return
+    });
+  } catch (error) {
+    console.error('Delete course error:', error);
+    res.status(500).json({ success: false, message: 'Server Error' });
+  }
+};
