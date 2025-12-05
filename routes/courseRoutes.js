@@ -22,7 +22,8 @@ const {
   // User Enrollment functions
   enrollInFreeCourse,
   markLessonAsComplete,
-  getEnrolledCourse
+  getEnrolledCourse,
+  getMyEnrollments
 
 } = require('../controllers/courseController');
 
@@ -41,7 +42,7 @@ router.get('/public/:id', getPublicCourseDetails);
 router.post('/:courseId/enroll', protect, enrollInFreeCourse);
 router.post('/lessons/:lessonId/complete', protect, markLessonAsComplete);
 router.get('/:courseId/enrolled', protect, getEnrolledCourse);
-
+router.get('/my-enrollments', protect, getMyEnrollments);
 
 // --- (3) ADMIN-ONLY ROUTES ---
 // The middleware below applies to all routes defined AFTER this point.

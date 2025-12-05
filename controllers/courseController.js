@@ -530,3 +530,49 @@ exports.getEnrolledCourse = async (req, res) => {
     res.status(500).json({ success: false, message: 'Server Error' });
   }
 };
+
+/**
+ * @desc    Get all enrollments for the current user
+ * @route   GET /api/courses/my-enrollments
+ * @access  Private
+ */
+exports.getMyEnrollments = async (req, res) => {
+  try {
+    const enrollments = await Enrollment.find({ user: req.user.id })
+      .sort({ createdAt: -1 })
+      .populate({
+        path: 'course',
+        select: 'title thumbnail modules', 
+        populate: {
+            path: 'modules',
+            select: 'lessons'
+        }
+      });
+      
+    // Calculate completion percentage on the server
+    const data = enrollments.map(enrollment => {
+        let totalLessons = 0;
+        if(enrollment.course && enrollment.course.modules) {
+            totalLessons = enrollment.course.modules.reduce((acc, module) => acc + (module.lessons ? module.lessons.length : 0), 0);
+        }
+
+        const completedLessons = enrollment.progress.length;
+        const completionPercentage = totalLessons > 0 ? (completedLessons / totalLessons) * 100 : 0;
+        
+        // We need to convert the mongoose document to a plain object to add a new property
+        const enrollmentObject = enrollment.toObject();
+        enrollmentObject.completionPercentage = completionPercentage;
+        
+        return enrollmentObject;
+    });
+
+    res.status(200).json({
+      success: true,
+      data: data,
+    });
+
+  } catch (error) {
+    console.error('Get my enrollments error:', error);
+    res.status(500).json({ success: false, message: 'Server Error' });
+  }
+};
