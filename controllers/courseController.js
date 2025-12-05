@@ -339,3 +339,59 @@ exports.deleteLesson = async (req, res) => {
     res.status(500).json({ success: false, message: 'Server Error' });
   }
 };
+
+/**
+ * @desc    Get all PUBLISHED courses for the public listing page
+ * @route   GET /api/courses/public
+ * @access  Public
+ */
+exports.getAllPublishedCourses = async (req, res) => {
+  try {
+    // find courses where isPublished is true
+    const courses = await Course.find({ isPublished: true })
+      .select('title description thumbnail level category subscriptionTier');
+
+    res.status(200).json({
+      success: true,
+      count: courses.length,
+      data: courses,
+    });
+  } catch (error) {
+    console.error('Get published courses error:', error);
+    res.status(500).json({ success: false, message: 'Server Error' });
+  }
+};
+
+/**
+ * @desc    Get the public curriculum of a single PUBLISHED course
+ * @route   GET /api/courses/public/:id
+ * @access  Public
+ */
+exports.getPublicCourseDetails = async (req, res) => {
+  try {
+    const course = await Course.findOne({ _id: req.params.id, isPublished: true })
+      .populate({
+        path: 'modules',
+        select: 'title description order lessons', // Select fields for modules
+        options: { sort: { order: 1 } }, // Sort modules by their order
+        populate: {
+          path: 'lessons',
+          model: 'Lesson',
+          select: 'title order type duration', // IMPORTANT: Exclude sensitive URLs like videoUrl
+          options: { sort: { order: 1 } }, // Sort lessons within each module
+        }
+      });
+
+    if (!course) {
+      return res.status(404).json({ success: false, message: 'Course not found or is not published.' });
+    }
+
+    res.status(200).json({
+      success: true,
+      data: course,
+    });
+  } catch (error) {
+    console.error('Get public course details error:', error);
+    res.status(500).json({ success: false, message: 'Server Error' });
+  }
+};
