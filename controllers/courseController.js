@@ -395,3 +395,138 @@ exports.getPublicCourseDetails = async (req, res) => {
     res.status(500).json({ success: false, message: 'Server Error' });
   }
 };
+
+/**
+ * @desc    Enroll the current user in a FREE course
+ * @route   POST /api/courses/:courseId/enroll
+ * @access  Private
+ */
+exports.enrollInFreeCourse = async (req, res) => {
+  try {
+    const course = await Course.findById(req.params.courseId);
+
+    if (!course) {
+      return res.status(404).json({ success: false, message: 'Course not found.' });
+    }
+    // Business logic: only allow enrollment in Free courses via this endpoint
+    if (course.subscriptionTier !== 'Free') {
+      return res.status(400).json({ success: false, message: 'This course requires a subscription. Please subscribe to access.' });
+    }
+
+    // Check if enrollment already exists
+    const existingEnrollment = await Enrollment.findOne({ user: req.user.id, course: course._id });
+    if (existingEnrollment) {
+      return res.status(400).json({ success: false, message: 'You are already enrolled in this course.' });
+    }
+
+    const enrollment = await Enrollment.create({
+      user: req.user.id,
+      course: course._id,
+      subscriptionTier: 'Free',
+    });
+
+    res.status(201).json({
+      success: true,
+      message: `Successfully enrolled in ${course.title}.`,
+      data: enrollment,
+    });
+  } catch (error) {
+    console.error('Enrollment error:', error);
+    res.status(500).json({ success: false, message: 'Server Error' });
+  }
+};
+
+/**
+ * @desc    Mark a lesson as complete for the current user
+ * @route   POST /api/courses/lessons/:lessonId/complete
+ * @access  Private
+ */
+exports.markLessonAsComplete = async (req, res) => {
+  try {
+    const lesson = await Lesson.findById(req.params.lessonId);
+    if (!lesson) {
+      return res.status(404).json({ success: false, message: 'Lesson not found.' });
+    }
+
+    // Find the user's enrollment for this lesson's course
+    const enrollment = await Enrollment.findOne({ user: req.user.id, course: lesson.course });
+    if (!enrollment) {
+      return res.status(403).json({ success: false, message: 'You are not enrolled in this course.' });
+    }
+
+    // Check if the lesson is already marked as complete
+    const isAlreadyCompleted = enrollment.progress.some(p => p.lesson.equals(lesson._id));
+
+    if (isAlreadyCompleted) {
+      return res.status(200).json({ success: true, message: 'Lesson already marked as complete.' });
+    }
+
+    // Add the lesson to the progress array
+    enrollment.progress.push({ lesson: lesson._id, completedAt: Date.now() });
+
+    // Update the overall status
+    if (enrollment.status === 'Not Started') {
+      enrollment.status = 'In Progress';
+    }
+
+    await enrollment.save();
+
+    res.status(200).json({
+      success: true,
+      message: 'Lesson marked as complete.',
+      data: enrollment,
+    });
+  } catch (error) {
+    console.error('Mark lesson complete error:', error);
+    res.status(500).json({ success: false, message: 'Server Error' });
+  }
+};
+
+/**
+ * @desc    Get full course content for an ENROLLED user
+ * @route   GET /api/courses/:courseId/enrolled
+ * @access  Private
+ */
+exports.getEnrolledCourse = async (req, res) => {
+  try {
+    // 1. Check if the user is enrolled in this course
+    const enrollment = await Enrollment.findOne({ user: req.user.id, course: req.params.courseId });
+
+    if (!enrollment) {
+      return res.status(403).json({ success: false, message: 'Access denied. You are not enrolled in this course.' });
+    }
+
+    // (Optional) Check for subscription expiry
+    if (enrollment.expiresAt && enrollment.expiresAt < Date.now()) {
+      return res.status(403).json({ success: false, message: 'Your subscription for this course has expired.' });
+    }
+
+    // 2. If enrolled, fetch the course with FULL lesson details (including videoUrl)
+    const course = await Course.findById(req.params.courseId).populate({
+      path: 'modules',
+      options: { sort: { order: 1 } },
+      populate: {
+        path: 'lessons',
+        model: 'Lesson',
+        options: { sort: { order: 1 } },
+      }
+    });
+
+    if (!course) {
+      return res.status(404).json({ success: false, message: 'Course not found.' });
+    }
+
+    res.status(200).json({
+      success: true,
+      // Return both the course content and the user's specific progress
+      data: {
+        course,
+        enrollment
+      },
+    });
+
+  } catch (error) {
+    console.error('Get enrolled course error:', error);
+    res.status(500).json({ success: false, message: 'Server Error' });
+  }
+};
