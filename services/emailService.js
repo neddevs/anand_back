@@ -380,7 +380,7 @@ class EmailService {
     }
   }
 
-async sendStatusUpdateNotification(details) {
+  async sendStatusUpdateNotification(details) {
     try {
       const { email, userName, entityType, entityId, newStatus, entityName } = details;
 
@@ -406,8 +406,8 @@ async sendStatusUpdateNotification(details) {
       const msg = {
         to: email,
         from: {
-            name: 'Anandmaya Updates',
-            email: process.env.SENDER_EMAIL,
+          name: 'Anandmaya Updates',
+          email: process.env.SENDER_EMAIL,
         },
         subject: `Update on your ${entityType}: ${entityId}`,
         html: html,
@@ -421,7 +421,58 @@ async sendStatusUpdateNotification(details) {
       console.error('SendGrid status update email failed:', error.response?.body || error);
       throw new Error('Failed to send status update email.');
     }
-}
+  }
+
+  async sendSubscriptionConfirmation(data) {
+    try {
+      const { user, plan } = data;
+
+      const html = `
+        <div style="font-family: sans-serif; max-width: 600px; margin: auto; padding: 20px; border: 1px solid #ddd;">
+          <h1 style="color: #8B4513;">Subscription Activated!</h1>
+          <p>Dear ${user.fullName},</p>
+          <p>Thank you for subscribing! Your <strong>${plan.name}</strong> plan is now active.</p>
+          <div style="background: #f9f9f9; padding: 15px; border-radius: 5px;">
+            <p><strong>Plan:</strong> ${plan.name}</p>
+            <p><strong>Access:</strong> ${plan.durationMonths ? `${plan.durationMonths} Months` : 'Lifetime'}</p>
+            <p><strong>Amount Paid:</strong> ₹${plan.price}</p>
+          </div>
+          <div style="margin-top: 20px;">
+            <p>You can now access all the exclusive content available under your plan. Dive into your spiritual journey by exploring our Bhakti Yoga courses.</p>
+            <a href="${process.env.FRONTEND_URL || 'http://localhost:3000'}/bhakti-yoga" style="display: inline-block; padding: 12px 20px; background-color: #8B4513; color: #fff; text-decoration: none; border-radius: 5px; margin-top: 10px;">
+              Explore Courses
+            </a>
+          </div>
+          <div style="text-align: center; margin-top: 30px; color: #777;">
+            <p>ॐ May your journey be enlightening ॐ</p>
+            <p>Thank you for being a part of the Bhakti Bhoomi community.</p>
+          </div>
+        </div>
+      `;
+
+      const msg = {
+        to: user.email,
+        from: {
+          name: 'Bhakti Bhoomi',
+          email: process.env.SENDER_EMAIL,
+        },
+        subject: `Your Bhakti Yoga Subscription is Active!`,
+        html: html,
+      };
+
+      await sgMail.send(msg);
+      console.log(`✅ Subscription confirmation email sent successfully to ${user.email}`);
+      return { success: true };
+
+    } catch (error) {
+      console.error('SendGrid subscription email sending failed:', error);
+      if (error.response) {
+        console.error(error.response.body);
+      }
+      // Do not throw an error, as the payment has already succeeded.
+      // Just log it for administrative review.
+    }
+  }
 }
 
 module.exports = new EmailService();

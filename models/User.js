@@ -19,7 +19,7 @@ const userSchema = new mongoose.Schema({
   password: {
     type: String,
     // This makes the password required ONLY if it's not a Google user
-    required: function() {
+    required: function () {
       return !this.googleId;
     },
     minlength: [6, 'Password must be at least 6 characters'],
@@ -90,6 +90,11 @@ const userSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  subscription: {
+    tier: { type: String, enum: ['none', 'plus', 'premium'], default: 'none' },
+    status: { type: String, enum: ['none', 'active', 'expired'], default: 'none' },
+    expiresAt: { type: Date }
+  },
   emailVerificationToken: String,
   emailVerificationExpires: Date,
   passwordResetToken: String,
@@ -117,7 +122,7 @@ const userSchema = new mongoose.Schema({
 });
 
 // Virtual for account lock status
-userSchema.virtual('isLocked').get(function() {
+userSchema.virtual('isLocked').get(function () {
   return !!(this.lockUntil && this.lockUntil > Date.now());
 });
 
@@ -126,7 +131,7 @@ userSchema.index({ email: 1 });
 userSchema.index({ createdAt: -1 });
 
 // Hash password before saving, but only if it exists and is modified
-userSchema.pre('save', async function(next) {
+userSchema.pre('save', async function (next) {
   // Only hash the password if it has been modified (or is new)
   if (!this.isModified('password')) {
     return next();
@@ -143,7 +148,7 @@ userSchema.pre('save', async function(next) {
 });
 
 // Compare password method
-userSchema.methods.comparePassword = async function(candidatePassword) {
+userSchema.methods.comparePassword = async function (candidatePassword) {
   if (!this.password) {
     throw new Error('Password not set for this account. Try a social login.');
   }
@@ -151,32 +156,32 @@ userSchema.methods.comparePassword = async function(candidatePassword) {
 };
 
 // Increment login attempts
-userSchema.methods.incLoginAttempts = function() {
+userSchema.methods.incLoginAttempts = function () {
   if (this.lockUntil && this.lockUntil < Date.now()) {
     return this.updateOne({
       $unset: { lockUntil: 1 },
       $set: { loginAttempts: 1 }
     });
   }
-  
+
   const updates = { $inc: { loginAttempts: 1 } };
-  
+
   if (this.loginAttempts + 1 >= 5 && !this.isLocked) {
     updates.$set = { lockUntil: Date.now() + 2 * 60 * 60 * 1000 }; // 2 hours
   }
-  
+
   return this.updateOne(updates);
 };
 
 // Reset login attempts
-userSchema.methods.resetLoginAttempts = function() {
+userSchema.methods.resetLoginAttempts = function () {
   return this.updateOne({
     $unset: { loginAttempts: 1, lockUntil: 1 }
   });
 };
 
 // Transform JSON output
-userSchema.methods.toJSON = function() {
+userSchema.methods.toJSON = function () {
   const userObject = this.toObject();
   delete userObject.password;
   delete userObject.emailVerificationToken;

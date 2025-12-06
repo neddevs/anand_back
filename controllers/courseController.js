@@ -542,28 +542,28 @@ exports.getMyEnrollments = async (req, res) => {
       .sort({ createdAt: -1 })
       .populate({
         path: 'course',
-        select: 'title thumbnail modules', 
+        select: 'title thumbnail modules',
         populate: {
-            path: 'modules',
-            select: 'lessons'
+          path: 'modules',
+          select: 'lessons'
         }
       });
-      
+
     // Calculate completion percentage on the server
     const data = enrollments.map(enrollment => {
-        let totalLessons = 0;
-        if(enrollment.course && enrollment.course.modules) {
-            totalLessons = enrollment.course.modules.reduce((acc, module) => acc + (module.lessons ? module.lessons.length : 0), 0);
-        }
+      let totalLessons = 0;
+      if (enrollment.course && enrollment.course.modules) {
+        totalLessons = enrollment.course.modules.reduce((acc, module) => acc + (module.lessons ? module.lessons.length : 0), 0);
+      }
 
-        const completedLessons = enrollment.progress.length;
-        const completionPercentage = totalLessons > 0 ? (completedLessons / totalLessons) * 100 : 0;
-        
-        // We need to convert the mongoose document to a plain object to add a new property
-        const enrollmentObject = enrollment.toObject();
-        enrollmentObject.completionPercentage = completionPercentage;
-        
-        return enrollmentObject;
+      const completedLessons = enrollment.progress.length;
+      const completionPercentage = totalLessons > 0 ? (completedLessons / totalLessons) * 100 : 0;
+
+      // We need to convert the mongoose document to a plain object to add a new property
+      const enrollmentObject = enrollment.toObject();
+      enrollmentObject.completionPercentage = completionPercentage;
+
+      return enrollmentObject;
     });
 
     res.status(200).json({
@@ -573,6 +573,53 @@ exports.getMyEnrollments = async (req, res) => {
 
   } catch (error) {
     console.error('Get my enrollments error:', error);
+    res.status(500).json({ success: false, message: 'Server Error' });
+  }
+};
+
+/**
+ * @desc    Enroll the current user in a PAID course
+ * @route   POST /api/courses/:courseId/enroll-paid
+ * @access  Private
+ */
+exports.enrollInPaidCourse = async (req, res) => {
+  try {
+    const course = await Course.findById(req.params.courseId);
+    const user = await User.findById(req.user.id);
+
+    if (!course) {
+      return res.status(404).json({ success: false, message: 'Course not found.' });
+    }
+
+    // --- SUBSCRIPTION CHECK ---
+    const hasAccess =
+      (course.subscriptionTier === 'Plus' && (user.subscription.tier === 'plus' || user.subscription.tier === 'premium')) ||
+      (course.subscriptionTier === 'Premium' && user.subscription.tier === 'premium');
+
+    if (!hasAccess) {
+      return res.status(403).json({ success: false, message: 'You do not have the required subscription to access this course.' });
+    }
+
+    // Check if enrollment already exists
+    const existingEnrollment = await Enrollment.findOne({ user: req.user.id, course: course._id });
+    if (existingEnrollment) {
+      return res.status(400).json({ success: false, message: 'You are already enrolled in this course.' });
+    }
+
+    const enrollment = await Enrollment.create({
+      user: req.user.id,
+      course: course._id,
+      subscriptionTier: course.subscriptionTier,
+      // For paid courses, the expiry is tied to the user's overall subscription, not the enrollment itself.
+    });
+
+    res.status(201).json({
+      success: true,
+      message: `Successfully enrolled in ${course.title}.`,
+      data: enrollment,
+    });
+  } catch (error) {
+    console.error('Paid enrollment error:', error);
     res.status(500).json({ success: false, message: 'Server Error' });
   }
 };

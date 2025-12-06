@@ -43,6 +43,7 @@ router.post('/:courseId/enroll', protect, enrollInFreeCourse);
 router.post('/lessons/:lessonId/complete', protect, markLessonAsComplete);
 router.get('/:courseId/enrolled', protect, getEnrolledCourse);
 router.get('/my-enrollments', protect, getMyEnrollments);
+router.post('/:courseId/enroll-paid', protect, enrollInPaidCourse);
 
 // --- (3) ADMIN-ONLY ROUTES ---
 // The middleware below applies to all routes defined AFTER this point.
