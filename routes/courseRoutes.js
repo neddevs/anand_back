@@ -23,7 +23,8 @@ const {
   enrollInFreeCourse,
   markLessonAsComplete,
   getEnrolledCourse,
-  getMyEnrollments
+  getMyEnrollments,
+  enrollInPaidCourse
 
 } = require('../controllers/courseController');
 
