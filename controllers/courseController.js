@@ -262,7 +262,7 @@ exports.addModuleToCourse = async (req, res) => {
     if (!req.body.subscriptionTier) {
       req.body.subscriptionTier = course.subscriptionTier;
     }
-    
+
     // Add the course ID to the request body before creating the module
     req.body.course = req.params.courseId;
 
@@ -590,47 +590,63 @@ exports.markLessonAsComplete = async (req, res) => {
  * @access  Private
  */
 exports.getEnrolledCourse = async (req, res) => {
-  try {
-    // 1. Check if the user is enrolled in this course
-    const enrollment = await Enrollment.findOne({ user: req.user.id, course: req.params.courseId });
+    try {
+        const user = await User.findById(req.user.id);
+        const enrollment = await Enrollment.findOne({ user: req.user.id, course: req.params.courseId });
 
-    if (!enrollment) {
-      return res.status(403).json({ success: false, message: 'Access denied. You are not enrolled in this course.' });
+        if (!enrollment) {
+            return res.status(403).json({ success: false, message: 'Access denied. You are not enrolled in this course.' });
+        }
+        
+        if (user.subscription.tier === 'plus' && user.subscription.expiresAt && user.subscription.expiresAt < Date.now()) {
+            return res.status(403).json({ success: false, message: 'Your subscription for this course has expired.' });
+        }
+
+        const course = await Course.findById(req.params.courseId).populate({
+            path: 'modules',
+            options: { sort: { order: 1 } },
+            populate: {
+              path: 'lessons',
+              model: 'Lesson',
+              options: { sort: { order: 1 } },
+            }
+        });
+        
+        if (!course) {
+            return res.status(404).json({ success: false, message: 'Course not found.' });
+        }
+
+        const courseObject = course.toObject();
+
+        courseObject.modules.forEach(module => {
+            const hasModuleAccess = 
+                module.subscriptionTier === 'Free' ||
+                (module.subscriptionTier === 'Plus' && (user.subscription.tier === 'plus' || user.subscription.tier === 'premium')) ||
+                (module.subscriptionTier === 'Premium' && user.subscription.tier === 'premium');
+            
+            module.hasAccess = hasModuleAccess;
+
+            if (!hasModuleAccess) {
+                module.lessons.forEach(lesson => {
+                    lesson.videoUrl = undefined;
+                    lesson.notesUrl = undefined;
+                    lesson.textContent = "Please subscribe to view this content.";
+                });
+            }
+        });
+
+        res.status(200).json({
+            success: true,
+            data: {
+                course: courseObject,
+                enrollment
+            },
+        });
+
+    } catch (error) {
+        console.error('Get enrolled course error:', error);
+        res.status(500).json({ success: false, message: 'Server Error' });
     }
-
-    // (Optional) Check for subscription expiry
-    if (enrollment.expiresAt && enrollment.expiresAt < Date.now()) {
-      return res.status(403).json({ success: false, message: 'Your subscription for this course has expired.' });
-    }
-
-    // 2. If enrolled, fetch the course with FULL lesson details (including videoUrl)
-    const course = await Course.findById(req.params.courseId).populate({
-      path: 'modules',
-      options: { sort: { order: 1 } },
-      populate: {
-        path: 'lessons',
-        model: 'Lesson',
-        options: { sort: { order: 1 } },
-      }
-    });
-
-    if (!course) {
-      return res.status(404).json({ success: false, message: 'Course not found.' });
-    }
-
-    res.status(200).json({
-      success: true,
-      // Return both the course content and the user's specific progress
-      data: {
-        course,
-        enrollment
-      },
-    });
-
-  } catch (error) {
-    console.error('Get enrolled course error:', error);
-    res.status(500).json({ success: false, message: 'Server Error' });
-  }
 };
 
 /**
