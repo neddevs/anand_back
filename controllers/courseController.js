@@ -2,6 +2,87 @@ const Course = require('../models/Course');
 const Module = require('../models/Module');
 const Lesson = require('../models/Lesson');
 const Enrollment = require('../models/Enrollment');
+const Catalogue = require('../models/Catalogue');
+
+
+// ============================
+// CATALOGUE CONTROLLERS
+// ============================
+
+/**
+ * @desc    Create a new catalogue
+ * @route   POST /api/courses/catalogues
+ * @access  Private/Admin
+ */
+exports.createCatalogue = async (req, res) => {
+  try {
+    req.body.createdBy = req.user.id;
+    const catalogue = await Catalogue.create(req.body);
+    res.status(201).json({ success: true, data: catalogue });
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(400).json({ success: false, message: 'A catalogue with this name already exists.' });
+    }
+    res.status(400).json({ success: false, message: 'Error creating catalogue', error: error.message });
+  }
+};
+
+/**
+ * @desc    Get all catalogues
+ * @route   GET /api/courses/catalogues
+ * @access  Private/Admin
+ */
+exports.getAllCatalogues = async (req, res) => {
+  try {
+    const catalogues = await Catalogue.find({});
+    res.status(200).json({ success: true, data: catalogues });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Server Error' });
+  }
+};
+
+/**
+ * @desc    Update a catalogue
+ * @route   PUT /api/courses/catalogues/:id
+ * @access  Private/Admin
+ */
+exports.updateCatalogue = async (req, res) => {
+  try {
+    const catalogue = await Catalogue.findByIdAndUpdate(req.params.id, req.body, {
+      new: true,
+      runValidators: true,
+    });
+    if (!catalogue) {
+      return res.status(404).json({ success: false, message: 'Catalogue not found' });
+    }
+    res.status(200).json({ success: true, data: catalogue });
+  } catch (error) {
+    res.status(400).json({ success: false, message: 'Error updating catalogue', error: error.message });
+  }
+};
+
+/**
+ * @desc    Delete a catalogue
+ * @route   DELETE /api/courses/catalogues/:id
+ * @access  Private/Admin
+ */
+exports.deleteCatalogue = async (req, res) => {
+  try {
+    const catalogue = await Catalogue.findById(req.params.id);
+    if (!catalogue) {
+      return res.status(404).json({ success: false, message: 'Catalogue not found' });
+    }
+    // Business rule: Prevent deleting a catalogue if it still contains courses
+    if (catalogue.courses && catalogue.courses.length > 0) {
+      return res.status(400).json({ success: false, message: 'Cannot delete a catalogue that contains courses. Please move or delete the courses first.' });
+    }
+    await catalogue.deleteOne();
+    res.status(200).json({ success: true, message: 'Catalogue deleted successfully.' });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Server Error' });
+  }
+};
+
 
 /**
  * @desc    Create a new course
@@ -10,19 +91,27 @@ const Enrollment = require('../models/Enrollment');
  */
 exports.createCourse = async (req, res) => {
   try {
-    // The user ID is attached by the 'protect' middleware
-    req.body.createdBy = req.user.id;
+    // 1. Check if the specified catalogue exists
+    const parentCatalogue = await Catalogue.findById(req.body.catalogue);
+    if (!parentCatalogue) {
+      return res.status(404).json({ success: false, message: 'Parent catalogue not found.' });
+    }
 
+    // 2. Create the course
+    req.body.createdBy = req.user.id;
     const course = await Course.create(req.body);
+
+    // 3. Add the new course's ID to the parent catalogue's 'courses' array
+    parentCatalogue.courses.push(course._id);
+    await parentCatalogue.save();
 
     res.status(201).json({
       success: true,
-      message: 'Course created successfully.',
+      message: 'Course created and linked to catalogue successfully.',
       data: course,
     });
   } catch (error) {
     console.error('Create course error:', error);
-    // Handle potential duplicate title error
     if (error.code === 11000) {
       return res.status(400).json({ success: false, message: 'A course with this title already exists.' });
     }
@@ -112,8 +201,10 @@ exports.updateCourse = async (req, res) => {
   }
 };
 
+// ... other course controllers ...
+
 /**
- * @desc    Delete a course (and its related content)
+ * @desc    Delete a course (and its related content and references)
  * @route   DELETE /api/courses/:id
  * @access  Private/Admin
  */
@@ -125,22 +216,29 @@ exports.deleteCourse = async (req, res) => {
       return res.status(404).json({ success: false, message: `Course not found with id of ${req.params.id}` });
     }
 
-    // --- Cascade Delete ---
-    // Before deleting the course, we must delete all associated content.
-    // 1. Delete all Lessons associated with this course.
-    await Lesson.deleteMany({ course: req.params.id });
-    // 2. Delete all Modules associated with this course.
-    await Module.deleteMany({ course: req.params.id });
-    // 3. (Optional but recommended) Delete all Enrollments for this course.
-    await Enrollment.deleteMany({ course: req.params.id });
+    // --- Cascade Delete & Reference Removal ---
+    const courseId = course._id;
+    const catalogueId = course.catalogue;
 
-    // 4. Finally, delete the course itself.
+    // 1. Delete all associated content
+    await Lesson.deleteMany({ course: courseId });
+    await Module.deleteMany({ course: courseId });
+    await Enrollment.deleteMany({ course: courseId });
+
+    // 2. Remove the course's reference from its parent catalogue
+    if (catalogueId) {
+      await Catalogue.findByIdAndUpdate(catalogueId, {
+        $pull: { courses: courseId }
+      });
+    }
+
+    // 3. Finally, delete the course itself
     await course.deleteOne();
 
     res.status(200).json({
       success: true,
       message: 'Course and all related content deleted successfully.',
-      data: {}, // No data to return
+      data: {},
     });
   } catch (error) {
     console.error('Delete course error:', error);
