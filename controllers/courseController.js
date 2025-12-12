@@ -443,20 +443,23 @@ exports.deleteLesson = async (req, res) => {
 };
 
 /**
- * @desc    Get all PUBLISHED courses for the public listing page
+ * @desc    Get all PUBLISHED courses, grouped by catalogue
  * @route   GET /api/courses/public
  * @access  Public
  */
 exports.getAllPublishedCourses = async (req, res) => {
   try {
-    // find courses where isPublished is true
-    const courses = await Course.find({ isPublished: true })
-      .select('title description thumbnail level category subscriptionTier');
+    // Fetch all catalogues and populate their 'courses' field with only published courses
+    const catalogues = await Catalogue.find({})
+      .populate({
+        path: 'courses',
+        match: { isPublished: true }, // Only include courses that are published
+        select: 'title description thumbnail level subscriptionTier',
+      });
 
     res.status(200).json({
       success: true,
-      count: courses.length,
-      data: courses,
+      data: catalogues,
     });
   } catch (error) {
     console.error('Get published courses error:', error);
