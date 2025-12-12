@@ -259,6 +259,10 @@ exports.addModuleToCourse = async (req, res) => {
       return res.status(404).json({ success: false, message: `Course not found with id of ${req.params.courseId}` });
     }
 
+    if (!req.body.subscriptionTier) {
+      req.body.subscriptionTier = course.subscriptionTier;
+    }
+    
     // Add the course ID to the request body before creating the module
     req.body.course = req.params.courseId;
 
