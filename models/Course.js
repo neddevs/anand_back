@@ -11,6 +11,11 @@ const courseSchema = new mongoose.Schema({
     type: String,
     required: [true, 'Course description is required.'],
   },
+  catalogue: {
+    type: mongoose.Schema.ObjectId,
+    ref: 'Catalogue',
+    required: [true, 'Every course must belong to a catalogue.'],
+  },
   instructor: {
     type: String,
     required: [true, 'Instructor name is required.'],
@@ -24,10 +29,6 @@ const courseSchema = new mongoose.Schema({
     type: String,
     enum: ['Beginner', 'Intermediate', 'Advanced', 'All Levels'],
     default: 'All Levels',
-  },
-  category: {
-    type: String,
-    default: 'Spiritual Wellness',
   },
   subscriptionTier: {
     type: String,
