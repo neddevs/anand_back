@@ -445,7 +445,7 @@ class EmailService {
           </div>
           <div style="text-align: center; margin-top: 30px; color: #777;">
             <p>ॐ May your journey be enlightening ॐ</p>
-            <p>Thank you for being a part of the Bhakti Bhoomi community.</p>
+            <p>Thank you for being a part of the Anandmaya community.</p>
           </div>
         </div>
       `;
@@ -453,7 +453,7 @@ class EmailService {
       const msg = {
         to: user.email,
         from: {
-          name: 'Bhakti Bhoomi',
+          name: 'Anandmaya',
           email: process.env.SENDER_EMAIL,
         },
         subject: `Your Bhakti Yoga Subscription is Active!`,
@@ -471,6 +471,40 @@ class EmailService {
       }
       // Do not throw an error, as the payment has already succeeded.
       // Just log it for administrative review.
+    }
+  }
+
+  async sendPasswordResetEmail(user, resetUrl) {
+    try {
+      const msg = {
+        to: user.email,
+        from: {
+          name: 'Anandmaya Support',
+          email: process.env.SENDER_EMAIL,
+        },
+        subject: 'Password Reset Request',
+        html: `
+          <div style="font-family: sans-serif; max-width: 600px; margin: auto; padding: 20px; border: 1px solid #ddd;">
+            <h1 style="color: #8B4513;">Password Reset Request</h1>
+            <p>You are receiving this email because you (or someone else) have requested the reset of a password for your account.</p>
+            <p>Please click on the button below to reset your password:</p>
+            <a href="${resetUrl}" style="background-color: #8B4513; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; display: inline-block;">Reset Password</a>
+            <p style="margin-top: 20px;">This link will expire in 10 minutes.</p>
+            <p>If you did not request this, please ignore this email and your password will remain unchanged.</p>
+          </div>
+        `,
+      };
+
+      await sgMail.send(msg);
+      console.log(`Password reset email sent successfully to ${user.email}`);
+      return { success: true };
+
+    } catch (error) {
+      console.error('SendGrid password reset email failed:', error);
+      if (error.response) {
+        console.error(error.response.body);
+      }
+      throw new Error('Failed to send password reset email.');
     }
   }
 }
