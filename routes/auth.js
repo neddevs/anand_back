@@ -6,7 +6,9 @@ const {
   getMe,
   updateProfile,
   logout,
-  googleLogin
+  googleLogin,
+  forgotPassword, 
+  resetPassword
 } = require('../controllers/authController');
 const { protect } = require('../middleware/auth');
 
@@ -122,6 +124,16 @@ router.put('/profile', protect, [
 router.post('/logout', protect, logout);
 
 router.post('/google', googleLogin);
+
+// @route   POST /api/auth/forgot-password
+// @desc    Initiate password reset process
+// @access  Public
+router.post('/forgot-password', forgotPassword);
+
+// @route   PUT /api/auth/reset-password/:token
+// @desc    Reset password with a valid token
+// @access  Public
+router.put('/reset-password/:token', resetPassword);
 
 module.exports = router;
 

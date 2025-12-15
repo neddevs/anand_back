@@ -2,6 +2,8 @@ const jwt = require('jsonwebtoken');
 const { validationResult } = require('express-validator');
 const User = require('../models/User');
 const { OAuth2Client } = require('google-auth-library');
+const emailService = require('../services/emailService');
+const crypto = require('crypto');
 
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
@@ -94,7 +96,7 @@ const login = async (req, res) => {
         message: 'Invalid credentials'
       });
     }
-    
+
     // If user has a googleId but no password, they must use Google to sign in
     if (user.googleId && !user.password) {
       return res.status(400).json({
@@ -254,13 +256,13 @@ const googleLogin = async (req, res) => {
     const token = generateToken(user._id);
 
     const userResponse = {
-        id: user._id,
-        fullName: user.fullName,
-        email: user.email,
-        role: user.role,
-        avatar: user.avatar,
-        isEmailVerified: user.isEmailVerified,
-        createdAt: user.createdAt
+      id: user._id,
+      fullName: user.fullName,
+      email: user.email,
+      role: user.role,
+      avatar: user.avatar,
+      isEmailVerified: user.isEmailVerified,
+      createdAt: user.createdAt
     };
 
     res.status(200).json({
@@ -281,11 +283,96 @@ const googleLogin = async (req, res) => {
   }
 };
 
+/**
+ * @desc    Forgot password - generate token and send email
+ * @route   POST /api/auth/forgot-password
+ * @access  Public
+ */
+const forgotPassword = async (req, res) => {
+  let user;
+  try {
+    user = await User.findOne({ email: req.body.email });
+
+    if (!user) {
+      return res.status(200).json({ success: true, message: 'If an account with that email exists, a password reset link has been sent.' });
+    }
+
+    // unhashed reset token
+    const resetToken = user.getResetPasswordToken();
+
+    await user.save({ validateBeforeSave: false }); // Save the hashed token and expiry to the DB
+
+    // Create reset URL for the frontend
+    // The frontend will be at the path /reset-password/:token
+    const resetUrl = `${process.env.CLIENT_URL}/reset-password/${resetToken}`;
+
+    await emailService.sendPasswordResetEmail(user, resetUrl);
+
+    res.status(200).json({ success: true, message: 'If an account with that email exists, a password reset link has been sent.' });
+
+  } catch (error) {
+    // In case of an error, clear the token fields so the user can try again
+    if (user) {
+      user.passwordResetToken = undefined;
+      user.passwordResetExpires = undefined;
+      await user.save({ validateBeforeSave: false });
+    }
+    console.error('Forgot password error:', error);
+    res.status(500).json({ success: false, message: 'Server Error' });
+  }
+};
+
+/**
+ * @desc    Reset password using token
+ * @route   PUT /api/auth/reset-password/:token
+ * @access  Public
+ */
+const resetPassword = async (req, res) => {
+  try {
+    // 1. Get the hashed token from the URL parameter
+    const resetPasswordToken = crypto
+      .createHash('sha256')
+      .update(req.params.token)
+      .digest('hex');
+
+    // 2. Find the user by the hashed token and check expiry
+    const user = await User.findOne({
+      passwordResetToken: resetPasswordToken, // Use the variable we just created
+      passwordResetExpires: { $gt: Date.now() },
+    });
+
+    if (!user) {
+      return res.status(400).json({ success: false, message: 'Invalid or expired token.' });
+    }
+
+    // 3. Set the new password and clear the token fields
+    user.password = req.body.password;
+    user.passwordResetToken = undefined;
+    user.passwordResetExpires = undefined;
+    
+    await user.save();
+
+    // 4. Log the user in
+    const token = generateToken(user._id);
+
+    res.status(200).json({
+      success: true,
+      message: 'Password reset successful.',
+      data: { token }
+    });
+  } catch (error) {
+    console.error('Reset password error:', error);
+    res.status(500).json({ success: false, message: 'Server Error' });
+  }
+};
+
 module.exports = {
   register,
   login,
   getMe,
   updateProfile,
   logout,
-  googleLogin
+  googleLogin,
+  forgotPassword,
+  resetPassword
 };

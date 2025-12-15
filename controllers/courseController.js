@@ -3,7 +3,7 @@ const Module = require('../models/Module');
 const Lesson = require('../models/Lesson');
 const Enrollment = require('../models/Enrollment');
 const Catalogue = require('../models/Catalogue');
-
+const User = require('../models/User');
 
 // ============================
 // CATALOGUE CONTROLLERS

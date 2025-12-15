@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 
 const userSchema = new mongoose.Schema({
   fullName: {
@@ -96,6 +97,8 @@ const userSchema = new mongoose.Schema({
     expiresAt: { type: Date }
   },
   emailVerificationToken: String,
+  passwordResetToken: String,
+  passwordResetExpires: Date,
   emailVerificationExpires: Date,
   passwordResetToken: String,
   passwordResetExpires: Date,
@@ -188,6 +191,23 @@ userSchema.methods.toJSON = function () {
   delete userObject.passwordResetToken;
   delete userObject.__v;
   return userObject;
+};
+
+userSchema.methods.getResetPasswordToken = function() {
+  // 1. Generate token
+  const resetToken = crypto.randomBytes(20).toString('hex');
+
+  // 2. Hash token and set to passwordResetToken field
+  this.passwordResetToken = crypto
+    .createHash('sha256')
+    .update(resetToken)
+    .digest('hex');
+
+  // 3. Set expiry time (e.g., 10 minutes)
+  this.passwordResetExpires = Date.now() + 10 * 60 * 1000;
+
+  // Return the unhashed token (this is what we email to the user)
+  return resetToken;
 };
 
 module.exports = mongoose.model('User', userSchema);
