@@ -46,7 +46,10 @@ const corsOptions = {
   allowedHeaders: ['Content-Type', 'Authorization', 'Accept']
 };
 
-app.use(cors(corsOptions));
+// app.use(cors(corsOptions)); // Dev 
+app.use(cors({
+  origin: process.env.CLIENT_URL 
+}));
 
 // Body parser middleware
 app.use(express.json({ limit: '10mb' }));
@@ -82,7 +85,7 @@ app.use('*', (req, res) => {
 // Global error handler
 app.use((err, req, res, next) => {
   console.error('Global error handler:', err);
-  
+
   // Mongoose validation error
   if (err.name === 'ValidationError') {
     const errors = Object.values(err.errors).map(val => val.message);
