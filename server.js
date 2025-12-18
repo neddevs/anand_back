@@ -3,6 +3,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 require('dotenv').config();
+const path = require('path');
 
 const connectDB = require('./config/database');
 const authRoutes = require('./routes/auth');
@@ -48,7 +49,7 @@ const corsOptions = {
 
 // app.use(cors(corsOptions)); // Dev 
 app.use(cors({
-  origin: process.env.CLIENT_URL 
+  origin: process.env.CLIENT_URL || 'http://localhost:3000'
 }));
 
 // Body parser middleware
@@ -73,6 +74,23 @@ app.use('/api/products', productRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/courses', courseRoutes);
 app.use('/api/catalogues', catalogueRoutes);
+
+if (process.env.NODE_ENV === 'production') {
+  // Set the build folder as a static folder
+  // __dirname points to the current directory (backend), so we go one level up to the root
+  // and then into the frontend/build folder.
+  app.use(express.static(path.join(__dirname, '../frontend/build')));
+
+  // For any route that is not an API route, send the frontend's index.html file
+  // This will handle all frontend routes (e.g., /bhakti-store, /dashboard/bookings)
+  app.get('*', (req, res, next) => {
+    // We add a check to ensure this only applies to non-API requests
+    if (req.originalUrl.startsWith('/api')) {
+      return next(); // If it's an API request, let it fall through to the 404 handler
+    }
+    res.sendFile(path.resolve(__dirname, '../frontend', 'build', 'index.html'));
+  });
+}
 
 // 404 handler
 app.use('*', (req, res) => {
