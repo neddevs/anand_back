@@ -239,6 +239,7 @@ const getAllBookings = async (req, res) => {
       temple: booking.templeName,
       poojaDate: booking.formattedDate,
       poojaTime: booking.formattedTime,
+      specialRequests: booking.specialRequests,
       amount: booking.amount,
       currency: booking.currency,
       status: booking.status,
