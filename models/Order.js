@@ -25,6 +25,10 @@ const orderSchema = new mongoose.Schema({
     postalCode: { type: String, required: true },
     phoneNo: { type: String, required: true },
   },
+    gstNumber: {
+    type: String,
+    trim: true,
+  },
   paymentDetails: {
     paymentId: { type: String },
     orderId: { type: String }, // Razorpay Order ID

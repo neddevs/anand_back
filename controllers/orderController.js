@@ -1,7 +1,7 @@
 const Order = require('../models/Order');
 const Product = require('../models/Product');
 const User = require('../models/User');
-const emailService = require('../services/emailService'); // <-- Added the required import
+const emailService = require('../services/emailService');
 
 /**
  * @desc    Create a new order
@@ -10,7 +10,8 @@ const emailService = require('../services/emailService'); // <-- Added the requi
  */
 exports.createOrder = async (req, res) => {
   try {
-    const { orderItems, shippingAddress } = req.body;
+    // --- THIS IS THE UPDATED PART ---
+    const { orderItems, shippingAddress, gstNumber } = req.body;
 
     if (!orderItems || orderItems.length === 0) {
       return res.status(400).json({ success: false, message: 'No order items provided.' });
@@ -33,8 +34,10 @@ exports.createOrder = async (req, res) => {
       user: req.user.id,
       orderItems,
       shippingAddress,
+      gstNumber: gstNumber || '', // Save the GST number, or an empty string if not provided
       totalAmount,
     });
+    // ---------------------------------
 
     const createdOrder = await order.save();
 
@@ -93,7 +96,6 @@ exports.updateOrderStatus = async (req, res) => {
         return res.status(400).json({ success: false, message: 'Status is required.' });
     }
     
-    // Use .populate() to get the user's details for the email notification
     const order = await Order.findById(req.params.id).populate('user', 'fullName email');
 
     if (!order) {
@@ -102,7 +104,6 @@ exports.updateOrderStatus = async (req, res) => {
     
     const oldStatus = order.orderStatus;
     
-    // Validate the new status
     const allowedStatuses = ['Processing', 'Shipped', 'Delivered', 'Cancelled'];
     if (!allowedStatuses.includes(status)) {
         return res.status(400).json({ success: false, message: 'Invalid status provided.' });
@@ -116,14 +117,13 @@ exports.updateOrderStatus = async (req, res) => {
 
     const updatedOrder = await order.save();
 
-    // --- Send Email Notification on Status Change ---
     if (status !== oldStatus) {
       try {
         await emailService.sendStatusUpdateNotification({
           email: updatedOrder.user.email,
           userName: updatedOrder.user.fullName,
           entityType: 'Store Order',
-          entityId: updatedOrder._id.toString(), // Use the MongoDB _id
+          entityId: updatedOrder._id.toString(),
           newStatus: status,
           entityName: `Order of ${updatedOrder.orderItems.length} item(s)`
         });

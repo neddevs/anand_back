@@ -1,11 +1,10 @@
-const sgMail = require('@sendgrid/mail');
+const { Resend } = require('resend');
 
-sgMail.setApiKey(process.env.SENDGRID_API_KEY);
+// Initialize Resend with your API key from the environment variables
+const resend = new Resend(process.env.RESEND_API_KEY);
 
-/**
- * Creates the HTML and text content for a booking confirmation email.
- * This is a helper function and does not need to be part of the class.
- */
+// This helper function creates your beautiful Pooja Booking email template.
+// It remains completely unchanged.
 function createBookingEmailContent({ bookingId, devoteeName, poojaType, temple, poojaDate, poojaTime, specialRequests }) {
   const templeNames = {
     'tirupati': 'Tirupati Balaji Temple, Andhra Pradesh',
@@ -256,31 +255,17 @@ For any queries, please contact us at support@anandmaya.com
 class EmailService {
   async sendPoojaBookingConfirmation(bookingData) {
     try {
-      // Generate the email content using the helper function from above
       const emailContent = createBookingEmailContent(bookingData);
-
-      const msg = {
+      await resend.emails.send({
+        from: `Anandmaya <${process.env.SENDER_EMAIL}>`,
         to: bookingData.email,
-        from: {
-          name: 'Anandmaya',
-          email: process.env.SENDER_EMAIL
-        },
         subject: `Pooja Booking Confirmed - ${bookingData.bookingId}`,
         html: emailContent.html,
-        text: emailContent.text,
-      };
-
-      await sgMail.send(msg);
+      });
       console.log(`✅ Confirmation email sent successfully to ${bookingData.email}`);
       return { success: true };
-
     } catch (error) {
-      console.error('SendGrid email sending failed:', error);
-      // It's helpful to log the detailed error from SendGrid
-      if (error.response) {
-        console.error(error.response.body);
-      }
-      // Re-throw the error so the calling function knows something went wrong
+      console.error('Resend email sending failed:', error);
       throw new Error('Failed to send confirmation email.');
     }
   }
@@ -288,13 +273,9 @@ class EmailService {
   async sendAdminNotification(bookingData) {
     try {
       const { devoteeName, email, poojaType, temple, poojaDate, poojaTime } = bookingData;
-
-      const msg = {
+      await resend.emails.send({
+        from: `Anandmaya Notifier <${process.env.SENDER_EMAIL}>`,
         to: process.env.ADMIN_EMAIL,
-        from: {
-          name: 'Anandmaya Notifier',
-          email: process.env.SENDER_EMAIL,
-        },
         subject: `New Pooja Booking - ${devoteeName}`,
         html: `
           <h2>New Pooja Booking Received</h2>
@@ -304,18 +285,12 @@ class EmailService {
           <p><strong>Temple:</strong> ${temple}</p>
           <p><strong>Date & Time:</strong> ${new Date(poojaDate).toLocaleDateString()} at ${poojaTime}</p>
           <p>This booking has been successfully paid for.</p>
-        `
-      };
-
-      await sgMail.send(msg);
+        `,
+      });
       console.log(`✅ Admin notification sent successfully.`);
       return { success: true };
-
     } catch (error) {
-      console.error('SendGrid admin notification failed:', error);
-      if (error.response) {
-        console.error(error.response.body);
-      }
+      console.error('Resend admin notification failed:', error);
       return { success: false };
     }
   }
@@ -323,14 +298,7 @@ class EmailService {
   async sendStoreOrderConfirmation(orderData) {
     try {
       const { user, orderItems, totalAmount, shippingAddress } = orderData;
-
-      const itemsHtml = orderItems.map(item => `
-        <tr>
-          <td>${item.name} (x${item.quantity})</td>
-          <td style="text-align: right;">₹${(item.price * item.quantity).toFixed(2)}</td>
-        </tr>
-      `).join('');
-
+      const itemsHtml = orderItems.map(item => `<tr><td>${item.name} (x${item.quantity})</td><td style="text-align: right;">₹${(item.price * item.quantity).toFixed(2)}</td></tr>`).join('');
       const html = `
         <div style="font-family: sans-serif; max-width: 600px; margin: auto; padding: 20px; border: 1px solid #ddd;">
           <h1 style="color: #8B4513;">🛍️ Thank You for Your Order!</h1>
@@ -359,23 +327,16 @@ class EmailService {
           </div>
         </div>
       `;
-
-      const msg = {
+      await resend.emails.send({
+        from: `Anandmaya Store <${process.env.SENDER_EMAIL}>`,
         to: user.email,
-        from: {
-          name: 'Anandmaya Store',
-          email: process.env.SENDER_EMAIL,
-        },
         subject: `Your Anandmaya Order is Confirmed (ID: ${orderData._id})`,
         html: html,
-      };
-
-      await sgMail.send(msg);
+      });
       console.log(`✅ Store Order confirmation email sent successfully to ${user.email}`);
       return { success: true };
-
     } catch (error) {
-      console.error('SendGrid store order email failed:', error.response?.body || error);
+      console.error('Resend store order email failed:', error);
       throw new Error('Failed to send store order confirmation email.');
     }
   }
@@ -383,10 +344,9 @@ class EmailService {
   async sendStatusUpdateNotification(details) {
     try {
       const { email, userName, entityType, entityId, newStatus, entityName } = details;
-
       // Customize message based on the entity type and new status
       let statusMessage = `The status of your ${entityType} for "${entityName}" (ID: ${entityId}) has been updated to:`;
-
+      
       const html = `
         <div style="font-family: sans-serif; max-width: 600px; margin: auto; padding: 20px; border: 1px solid #ddd;">
           <h1 style="color: #8B4513;">🔔 Update on Your Anandmaya ${entityType.charAt(0).toUpperCase() + entityType.slice(1)}</h1>
@@ -402,23 +362,16 @@ class EmailService {
           </div>
         </div>
       `;
-
-      const msg = {
+      await resend.emails.send({
+        from: `Anandmaya Updates <${process.env.SENDER_EMAIL}>`,
         to: email,
-        from: {
-          name: 'Anandmaya Updates',
-          email: process.env.SENDER_EMAIL,
-        },
         subject: `Update on your ${entityType}: ${entityId}`,
         html: html,
-      };
-
-      await sgMail.send(msg);
+      });
       console.log(`✅ Status update email sent successfully to ${email}`);
       return { success: true };
-
     } catch (error) {
-      console.error('SendGrid status update email failed:', error.response?.body || error);
+      console.error('Resend status update email failed:', error);
       throw new Error('Failed to send status update email.');
     }
   }
@@ -426,7 +379,6 @@ class EmailService {
   async sendSubscriptionConfirmation(data) {
     try {
       const { user, plan } = data;
-
       const html = `
         <div style="font-family: sans-serif; max-width: 600px; margin: auto; padding: 20px; border: 1px solid #ddd;">
           <h1 style="color: #8B4513;">Subscription Activated!</h1>
@@ -449,41 +401,23 @@ class EmailService {
           </div>
         </div>
       `;
-
-      const msg = {
+      await resend.emails.send({
+        from: `Anandmaya <${process.env.SENDER_EMAIL}>`,
         to: user.email,
-        from: {
-          name: 'Anandmaya',
-          email: process.env.SENDER_EMAIL,
-        },
         subject: `Your Bhakti Yoga Subscription is Active!`,
         html: html,
-      };
-
-      await sgMail.send(msg);
+      });
       console.log(`✅ Subscription confirmation email sent successfully to ${user.email}`);
       return { success: true };
-
     } catch (error) {
-      console.error('SendGrid subscription email sending failed:', error);
-      if (error.response) {
-        console.error(error.response.body);
-      }
-      // Do not throw an error, as the payment has already succeeded.
-      // Just log it for administrative review.
+      console.error('Resend subscription email sending failed:', error);
+      // Not throwing an error here as the payment has already succeeded.
     }
   }
 
   async sendPasswordResetEmail(user, resetUrl) {
     try {
-      const msg = {
-        to: user.email,
-        from: {
-          name: 'Anandmaya Support',
-          email: process.env.SENDER_EMAIL,
-        },
-        subject: 'Password Reset Request',
-        html: `
+      const html = `
           <div style="font-family: sans-serif; max-width: 600px; margin: auto; padding: 20px; border: 1px solid #ddd;">
             <h1 style="color: #8B4513;">Password Reset Request</h1>
             <p>You are receiving this email because you (or someone else) have requested the reset of a password for your account.</p>
@@ -492,18 +426,17 @@ class EmailService {
             <p style="margin-top: 20px;">This link will expire in 10 minutes.</p>
             <p>If you did not request this, please ignore this email and your password will remain unchanged.</p>
           </div>
-        `,
-      };
-
-      await sgMail.send(msg);
+        `;
+      await resend.emails.send({
+        from: `Anandmaya Support <${process.env.SENDER_EMAIL}>`,
+        to: user.email,
+        subject: 'Password Reset Request',
+        html: html,
+      });
       console.log(`Password reset email sent successfully to ${user.email}`);
       return { success: true };
-
     } catch (error) {
-      console.error('SendGrid password reset email failed:', error);
-      if (error.response) {
-        console.error(error.response.body);
-      }
+      console.error('Resend password reset email failed:', error);
       throw new Error('Failed to send password reset email.');
     }
   }
