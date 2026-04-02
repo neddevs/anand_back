@@ -39,7 +39,8 @@ const corsOptions = {
   origin: [
     process.env.CLIENT_URL || 'http://localhost:3000',
     'http://localhost:3000',
-    'http://127.0.0.1:3000'
+    'http://127.0.0.1:3000', 
+    'https://gleaming-mousse-5fb79a.netlify.app'
   ],
   credentials: true,
   optionsSuccessStatus: 200,
@@ -49,7 +50,7 @@ const corsOptions = {
 
 // app.use(cors(corsOptions)); // Dev 
 app.use(cors({
-  origin: process.env.CLIENT_URL || 'http://localhost:3000'
+  origin: process.env.CLIENT_URL || 'http://localhost:3000' || 'https://gleaming-mousse-5fb79a.netlify.app'
 }));
 
 // Body parser middleware
@@ -75,7 +76,8 @@ app.use('/api/orders', orderRoutes);
 app.use('/api/courses', courseRoutes);
 app.use('/api/catalogues', catalogueRoutes);
 
-if (process.env.NODE_ENV === 'production') {
+//if (process.env.NODE_ENV === 'production')
+if (process.env.NODE_ENV === 'production' && process.env.SERVE_FRONTEND === 'true') {
   // Set the build folder as a static folder
   // __dirname points to the current directory (backend), so we go one level up to the root
   // and then into the frontend/build folder.
